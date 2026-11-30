@@ -1,0 +1,6 @@
+{
+  "name": "folio-settlement-preview", "version": "1.0.0", "private": true, "type": "module",
+  "scripts": {"build": "esbuild src/app.jsx --bundle --minify --legal-comments=eof --outfile=dist/app.js && node build-index.mjs"},
+  "dependencies": {"react":"19.3.0","react-dom":"19.3.0","lucide-react":"0.468.0"},
+  "devDependencies": {"esbuild":"0.28.2"}
+}
