@@ -1,0 +1,24 @@
+name: Compile WeChat release candidate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --prefix "$RUNNER_TEMP/wechat-sdk" --no-audit --no-fund miniprogram-ci@2.1.26
+      - name: Compile both mini programs without publishing
+        env:
+          AGENT_WX_CI_APP_ID: ${{ vars.AGENT_WX_CI_APP_ID }}
+          ADMIN_WX_CI_APP_ID: ${{ vars.ADMIN_WX_CI_APP_ID }}
+          AGENT_WX_CI_KEY: ${{ secrets.AGENT_WX_CI_KEY }}
+          ADMIN_WX_CI_KEY: ${{ secrets.ADMIN_WX_CI_KEY }}
+        run: NODE_PATH="$RUNNER_TEMP/wechat-sdk/node_modules" node scripts/compile-miniprograms.cjs

@@ -1,0 +1,632 @@
+.partner-audit,
+.partner-wallet {
+  --preview-bg: #f7f8fb;
+  --surface: #fff;
+  --preview-border: #e4e6ef;
+  --ink: #1b2031;
+  --muted: #5e6478;
+  --accent: #4b42c8;
+  color-scheme: light;
+}
+
+.partner-audit {
+  --chart-platform: #5147cc;
+  --chart-promoter: #9690f2;
+  --chart-mentor: #d5d2ff;
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr);
+}
+.partner-audit .audit-topbar {
+  height: 100dvh;
+  border: 0;
+  border-right: 1px solid var(--preview-border);
+  background: #fff;
+}
+.partner-audit .audit-topbar-inner {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 28px;
+  height: 100%;
+  padding: 23px 13px 17px;
+}
+.partner-audit .audit-brand {
+  padding-inline: 7px;
+}
+.partner-audit .audit-brand > span {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #433ab9;
+  background: linear-gradient(145deg, #645adb, #4138b8);
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 #ffffff45,
+    0 2px 4px #25215b25;
+}
+.partner-audit .audit-topbar nav {
+  display: grid;
+  align-self: stretch;
+  gap: 4px;
+}
+.partner-audit .audit-topbar nav a {
+  min-height: 41px;
+  gap: 9px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  font-weight: 530;
+}
+.partner-audit .audit-topbar nav a:first-child,
+.partner-audit .audit-topbar nav a:hover {
+  background: #efedff;
+  color: #4337b9;
+}
+.partner-audit .audit-topbar-right {
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: auto 0 0;
+}
+.partner-audit .audit-switch,
+.partner-theme-link {
+  display: flex;
+  align-items: center;
+  flex-basis: 100%;
+  min-height: 38px;
+  padding: 0 9px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.partner-theme-link:hover,
+.partner-audit .audit-switch:hover {
+  background: #f1f1f7;
+  color: var(--accent);
+}
+.partner-audit .audit-switch svg:last-child {
+  margin-left: auto;
+}
+.partner-audit .audit-demo {
+  border: 0;
+  padding-inline: 9px 0;
+}
+.partner-audit .audit-avatar {
+  order: -1;
+  background: #e9e7fb;
+  color: #484082;
+}
+.partner-audit .audit-topbar-right .audit-avatar {
+  order: 0;
+  margin-left: auto;
+}
+.partner-audit .audit-content {
+  width: min(100%, 1360px);
+  padding: 32px clamp(20px, 3.75vw, 56px) 48px;
+}
+.partner-audit #audit-overview,
+.partner-audit #audit-records {
+  scroll-margin-top: 22px;
+}
+.partner-audit .audit-page-title {
+  margin-bottom: 21px;
+}
+.partner-audit .audit-page-title h1 {
+  font-weight: 670;
+}
+.partner-audit .audit-page-title p {
+  margin-top: 6px;
+}
+.partner-audit .preview-select,
+.partner-audit .audit-search {
+  background: #fff;
+  box-shadow: 0 1px 2px #171f3c08;
+}
+.partner-finance-metrics,
+.partner-finance-panel,
+.partner-audit .audit-table-scroll {
+  border: 1px solid var(--preview-border);
+  background: var(--surface);
+  box-shadow: 0 1px 2px #24305406;
+}
+.partner-finance-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-radius: 13px;
+}
+.partner-finance-metrics > div {
+  min-width: 0;
+  padding: 15px clamp(15px, 1.9vw, 26px) 17px;
+}
+.partner-finance-metrics > div + div {
+  border-left: 1px solid var(--preview-border);
+}
+.partner-finance-metrics dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.partner-finance-metrics dd {
+  margin-top: 4px;
+  font-size: clamp(18px, 2.6vw, 33px);
+  font-weight: 630;
+  line-height: 1.12;
+}
+.partner-finance-metrics > div:last-child dd {
+  color: #4038a6;
+}
+.partner-finance-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(230px, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+.partner-finance-panel {
+  min-width: 0;
+  padding: 16px clamp(15px, 1.8vw, 24px);
+  border-radius: 13px;
+}
+.partner-panel-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.partner-panel-heading h2 {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+.partner-panel-heading p {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.partner-chart-readout {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.partner-chart-readout strong {
+  color: #3e359d;
+  font-weight: 600;
+}
+.partner-chart {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: clamp(3px, 1.3vw, 14px);
+  margin-top: 17px;
+}
+.partner-chart::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 23px;
+  background: repeating-linear-gradient(
+    to top,
+    #e8e8f3 0 1px,
+    transparent 1px 33.333%
+  );
+}
+.partner-chart button {
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  gap: 6px;
+  min-width: 0;
+  border-radius: 4px;
+  z-index: 1;
+}
+.partner-chart-column {
+  display: flex;
+  flex-direction: column-reverse;
+  align-self: end;
+  width: min(75%, 44px);
+  height: 119px;
+}
+.partner-chart-column > span {
+  display: block;
+  opacity: 0.78;
+  transition: opacity 160ms ease;
+}
+.partner-chart button[data-current="true"] .partner-chart-column > span {
+  opacity: 1;
+}
+.partner-chart-column > span:last-child {
+  border-radius: 4px 4px 0 0;
+}
+.partner-chart-date {
+  min-height: 17px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.partner-chart button[data-current="true"] .partner-chart-date {
+  color: #4337a7;
+  font-weight: 650;
+}
+.partner-finance-summary [data-tone="platform"] {
+  background: var(--chart-platform);
+}
+.partner-finance-summary [data-tone="promoter"] {
+  background: var(--chart-promoter);
+}
+.partner-finance-summary [data-tone="mentor"] {
+  background: var(--chart-mentor);
+}
+.partner-allocation-total {
+  margin-top: 7px;
+  font-size: 27px;
+  line-height: 1.1;
+  font-weight: 630;
+}
+.partner-allocation-strip {
+  display: flex;
+  height: 9px;
+  margin-top: 10px;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #eeedf7;
+}
+.partner-allocation-legend {
+  display: grid;
+  gap: 5px;
+  margin-top: 12px;
+}
+.partner-allocation-legend > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+}
+.partner-allocation-legend dt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.partner-allocation-legend dt span {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+.partner-allocation-legend dd {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.partner-audit .audit-records {
+  margin-top: 24px;
+}
+.partner-audit .audit-records-heading h2 {
+  font-weight: 650;
+}
+.partner-audit .audit-table-scroll {
+  border-radius: 12px;
+}
+.partner-audit .audit-table-scroll th {
+  background: #f8f8fc;
+}
+.partner-audit .audit-table-scroll tbody tr:hover,
+.partner-audit .audit-table-scroll tbody tr:focus-within {
+  background: #f5f4ff;
+}
+.partner-audit .audit-income {
+  color: #4438b0;
+}
+.partner-audit .audit-status {
+  color: #276443;
+}
+.partner-audit .audit-status span {
+  background: #43976b;
+}
+.partner-split-kind {
+  color: var(--muted);
+  font-size: 12px;
+}
+.partner-audit .preview-dialog[data-placement="end"] {
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(100%, 440px);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 18px 0 0 18px;
+}
+.partner-audit .preview-dialog-body {
+  padding: 26px;
+}
+.partner-audit .preview-dialog-total {
+  padding: 15px;
+  margin: 18px 0;
+  border: 1px solid #e3e0fb;
+  border-radius: 12px;
+  background: #f6f4ff;
+}
+.partner-audit .preview-dialog-total strong {
+  color: #4038a6;
+}
+
+.partner-wallet {
+  background: #eef0f5;
+}
+.partner-wallet .wallet-top {
+  padding-inline: 18px;
+}
+.partner-wallet .wallet-shell {
+  background: var(--preview-bg);
+}
+.partner-wallet .wallet-avatar {
+  background: #e7e4fb;
+  color: #4c418c;
+}
+.partner-wallet .wallet-demo {
+  background: #fff;
+}
+.partner-wallet .wallet-main {
+  padding: 17px 17px 10px;
+}
+.partner-wallet .wallet-balance {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 16px 16px 14px;
+  border-radius: 16px;
+  border: 1px solid #5b53d1;
+  background: linear-gradient(121deg, #2c2761 0%, #42379b 48%, #6553ca 100%);
+  box-shadow:
+    0 5px 14px #4537a024,
+    inset 0 1px 0 #ffffff2b;
+  color: #fff;
+}
+.partner-wallet .wallet-balance::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -40% -25% -100% 35%;
+  rotate: -28deg;
+  background: repeating-radial-gradient(
+    ellipse at 52% 35%,
+    transparent 0 11px,
+    #f8effb28 12px,
+    transparent 13px 20px
+  );
+  mask-image: linear-gradient(
+    110deg,
+    transparent 5%,
+    #000 53%,
+    transparent 91%
+  );
+}
+.partner-wallet .wallet-balance-label h1,
+.partner-wallet .wallet-balance-label button,
+.partner-wallet .wallet-balance-number > span:last-child {
+  color: #eeebff;
+}
+.partner-wallet .wallet-balance-label button:focus-visible {
+  outline-color: #fff;
+}
+.partner-wallet .wallet-balance-number > .money {
+  font-size: clamp(36px, 11.5vw, 51px);
+  font-weight: 620;
+}
+.partner-wallet .wallet-actions {
+  margin-top: 15px;
+}
+.partner-wallet .wallet-actions :is(.wallet-primary, .wallet-secondary) {
+  border-radius: 8px;
+  min-height: 42px;
+  padding-inline: 12px;
+  font-size: 13px;
+}
+.partner-wallet .wallet-actions .wallet-primary {
+  background: #fff;
+  color: #382d79;
+}
+.partner-wallet .wallet-actions .wallet-primary:hover {
+  background: #f0edff;
+}
+.partner-wallet .wallet-secondary {
+  background: #ffffff1b;
+  border-color: #ffffff46;
+  color: #fff;
+}
+.partner-wallet .wallet-secondary:hover {
+  background: #ffffff2a;
+}
+.partner-wallet .wallet-earnings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+  margin-top: 11px;
+  border-radius: 11px;
+  border: 1px solid var(--preview-border);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: none;
+}
+.partner-wallet .wallet-earnings::before,
+.partner-wallet .wallet-earnings-top {
+  display: none;
+}
+.partner-wallet :is(.wallet-earned-value, .wallet-earnings-bottom) {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 10px 12px;
+  margin: 0;
+  border: 0;
+}
+.partner-wallet .wallet-earnings-bottom {
+  border-left: 1px solid var(--preview-border);
+}
+.partner-wallet :is(.wallet-earned-value, .wallet-earnings-bottom) > span {
+  color: var(--muted);
+}
+.partner-wallet :is(.wallet-earned-value, .wallet-earnings-bottom) strong {
+  font-family: var(--font-sans);
+  font-size: clamp(16px, 4.9vw, 21px);
+  font-weight: 650;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.partner-wallet .wallet-earnings-bottom strong {
+  color: #4036a4;
+  letter-spacing: -0.045em;
+}
+.partner-invite {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 55px;
+  margin-top: 11px;
+  padding: 7px 10px;
+  border: 1px solid var(--preview-border);
+  border-radius: 11px;
+  background: #fff;
+  text-align: left;
+}
+.partner-invite:hover {
+  background: #f8f7ff;
+  border-color: #c8c2f2;
+}
+.partner-invite-icon {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  border-radius: 8px;
+  background: #eeecfe;
+  color: #5145be;
+}
+.partner-invite-copy {
+  display: grid;
+  gap: 2px;
+}
+.partner-invite-copy strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+.partner-invite-copy small {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.partner-invite-action {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 550;
+}
+.partner-wallet .wallet-section-heading {
+  margin-top: 10px;
+}
+.partner-wallet .wallet-section-heading h2 {
+  font-size: 18px;
+}
+.partner-wallet .wallet-activity-list button {
+  min-height: 53px;
+}
+.partner-wallet .wallet-activity-list button:hover {
+  background: #edecf8;
+}
+.partner-wallet .wallet-entry-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border-color: #e7e9f1;
+  background: #edf0f7;
+  color: #4f5872;
+}
+.partner-wallet .wallet-entry-icon[data-team="true"] {
+  background: #eeebfc;
+  color: #5647a8;
+}
+.partner-wallet .wallet-entry-amount {
+  color: #286044;
+}
+.partner-wallet .wallet-entry-amount[data-negative="true"] {
+  color: #a33139;
+}
+.partner-wallet .wallet-tabs {
+  background: #fafaffed;
+}
+.partner-wallet .wallet-tabs button[aria-current="page"] {
+  font-weight: 650;
+}
+.partner-wallet .wallet-primary {
+  color: #fff;
+}
+.partner-wallet .wallet-primary:not(:disabled):hover {
+  background: #4135b2;
+}
+.partner-wallet .wallet-filters button[aria-pressed="true"] {
+  background: #efecff;
+}
+.partner-wallet .preview-dialog .preview-icon-button:hover {
+  background: #efedf8;
+}
+.partner-audit .preview-dialog::backdrop,
+.partner-wallet .preview-dialog::backdrop {
+  background: #141b3a50;
+  backdrop-filter: blur(2px);
+}
+
+@media (max-width: 870px) {
+  .partner-audit {
+    grid-template-columns: 1fr;
+  }
+  .partner-audit .audit-topbar {
+    height: auto;
+    border: 0;
+    border-bottom: 1px solid var(--preview-border);
+  }
+  .partner-audit .audit-topbar-inner {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 0 13px;
+  }
+  .partner-audit .audit-topbar nav {
+    display: none;
+  }
+  .partner-audit .audit-topbar-right {
+    flex-wrap: nowrap;
+    margin: 0 0 0 auto;
+  }
+  .partner-audit .audit-switch,
+  .partner-theme-link {
+    flex-basis: auto;
+    white-space: nowrap;
+  }
+  .partner-audit .audit-topbar-right .audit-avatar {
+    display: none;
+  }
+  .partner-audit #audit-overview,
+  .partner-audit #audit-records {
+    scroll-margin-top: 75px;
+  }
+}
+@media (max-width: 620px) {
+  .partner-finance-metrics,
+  .partner-finance-panels {
+    grid-template-columns: 1fr;
+  }
+  .partner-finance-metrics > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--preview-border);
+  }
+  .partner-audit .audit-demo {
+    display: none;
+  }
+}
+@media (min-width: 540px) {
+  .partner-wallet .wallet-shell {
+    border-inline-color: #dfe1eb;
+  }
+}

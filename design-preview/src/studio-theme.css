@@ -1,0 +1,18 @@
+:root {
+  --studio-bg: #ffffff;
+  --studio-sidebar: #fafafa;
+  --studio-surface: #ffffff;
+  --studio-raised: #f5f5f5;
+  --studio-line: #e8e8e8;
+  --studio-ink: #171717;
+  --studio-muted: #666666;
+  --studio-primary: #171717;
+  --studio-on-primary: #fafafa;
+  --studio-blue: #3b82f6;
+  --studio-blue-soft: #eff6ff;
+  --studio-amber: #fbbf24;
+  --studio-violet: #a78bfa;
+  --studio-teal: #0d9488;
+  --studio-gain: #0f766e;
+  --studio-danger: #b42336;
+}
