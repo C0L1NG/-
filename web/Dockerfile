@@ -5,6 +5,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY web/package.json ./web/package.json
 RUN pnpm install --frozen-lockfile
 COPY web/ ./web/
+COPY design/mini-program-copy.json design/withdrawal-recovery.cjs ./design/
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --dir web build
 

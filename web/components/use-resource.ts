@@ -1,5 +1,13 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+function authorizationError(error: unknown) {
+  return (
+    error instanceof Error &&
+    "status" in error &&
+    (error.status === 401 || error.status === 403)
+  );
+}
 
 type Resource<T> = {
   key: string | null;
@@ -20,13 +28,28 @@ export function useResource<T>(
     loading: Boolean(path),
     updatedAt: null,
   });
+  const request = useRef<AbortController | null>(null);
+  const [denials, setDenials] = useState(0);
+  const discard = useCallback(() => {
+    request.current?.abort();
+    setState((previous) => ({
+      ...previous,
+      data: null,
+      updatedAt: null,
+      loading: false,
+    }));
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
+    request.current = controller;
     setState((previous) => ({
       key: path,
       data: previous.key === path ? previous.data : null,
       updatedAt: previous.key === path ? previous.updatedAt : null,
-      error: null,
+      error:
+        previous.key === path && authorizationError(previous.error)
+          ? previous.error
+          : null,
       loading: Boolean(path),
     }));
     if (!path) return () => controller.abort();
@@ -42,8 +65,24 @@ export function useResource<T>(
           });
       })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted)
-          setState((previous) => ({ ...previous, error, loading: false }));
+        if (controller.signal.aborted) return;
+        const denied = authorizationError(error);
+        if (denied) setDenials((count) => count + 1);
+        setState((previous) => {
+          if (denied)
+            return {
+              key: path,
+              data: null,
+              error,
+              loading: false,
+              updatedAt: null,
+            };
+          return {
+            ...previous,
+            error: authorizationError(previous.error) ? previous.error : error,
+            loading: false,
+          };
+        });
       });
     return () => controller.abort();
   }, [path, revision, get]);
@@ -57,5 +96,7 @@ export function useResource<T>(
     initialLoading: loading && !data,
     refreshing: loading && Boolean(data),
     updatedAt: current ? state.updatedAt : null,
+    discard,
+    denials,
   };
 }

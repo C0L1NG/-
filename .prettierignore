@@ -6,3 +6,8 @@
 **/next-env.d.ts
 **/*.wxml
 **/*.wxss
+
+# These files are emitted verbatim from their checked design sources.
+miniprogram/services/locale-copy.js
+admin_miniprogram/services/locale-copy.js
+miniprogram/services/poster-colors.js

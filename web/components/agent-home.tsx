@@ -1,5 +1,6 @@
 "use client";
 
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import Link from "next/link";
 import { Money } from "./money";
 import {
@@ -22,6 +23,7 @@ import { WithdrawalPanel } from "./withdrawal-panel";
 import { LedgerDetail, LedgerRow, Sheet, Skeleton } from "./agent-ui";
 
 export function AgentHome() {
+  const { t } = useWorkspaceLanguage();
   const {
     demo,
     overview,
@@ -64,7 +66,7 @@ export function AgentHome() {
       });
     return () => controller.abort();
   }, [demo, revision, demoData]);
-  const name = overview?.displayName || "代理账户";
+  const name = t(overview?.displayName || "代理账户");
   const level = overview
     ? overview.currentCommissionRatePercent === 49
       ? "二级合伙人"
@@ -73,11 +75,11 @@ export function AgentHome() {
   const balance = hidden ? "••••••" : formatMoney(overview?.balance);
   return (
     <>
-      <h1 className="sr-only">我的账户</h1>
+      <h1 className="sr-only">{t("我的账户")}</h1>
       <header className="partner-header">
         <Link
           href="/agent/profile/"
-          aria-label="打开我的账户"
+          aria-label={t("打开我的账户")}
           className="partner-identity"
         >
           <span className="partner-avatar">
@@ -92,7 +94,7 @@ export function AgentHome() {
             )}
           </span>
           <span>
-            <span className="partner-greeting">个人账户</span>
+            <span className="partner-greeting">{t("个人账户")}</span>
             <strong>{name}</strong>
           </span>
         </Link>
@@ -101,13 +103,13 @@ export function AgentHome() {
           <ChevronRight size={12} />
         </Link>
       </header>
-      <section aria-label="我的可提现佣金" className="partner-balance">
+      <section aria-label={t("我的可提现佣金")} className="partner-balance">
         <div className="partner-balance-label">
-          <span>可提现佣金</span>
+          <span>{t("可提现佣金")}</span>
           <button
             type="button"
             onClick={() => setHidden(!hidden)}
-            aria-label={hidden ? "显示金额" : "隐藏金额"}
+            aria-label={hidden ? t("显示金额") : t("隐藏金额")}
             aria-pressed={hidden}
             className="partner-eye"
           >
@@ -129,7 +131,7 @@ export function AgentHome() {
           )}
         </div>
         <p className="partner-currency">
-          人民币账户 <span>·</span> CNY
+          {t("人民币账户")} <span>·</span> CNY
         </p>
         <div className="mt-5 grid grid-cols-2 gap-2.5">
           <button
@@ -138,37 +140,37 @@ export function AgentHome() {
             onClick={() => setWithdrawOpen(true)}
           >
             <ArrowDownToLine size={17} />
-            申请提现
+            {t("申请提现")}
           </button>
           <Link href="/agent/profile/#invite" className="exchange-secondary">
             <Share2 size={16} />
             {overview?.currentCommissionRatePercent === 49
-              ? "邀请资格"
-              : "分享邀请"}
+              ? t("邀请资格")
+              : t("分享邀请")}
           </Link>
         </div>
       </section>
-      <section aria-label="收益概览" className="partner-account">
+      <section aria-label={t("收益概览")} className="partner-account">
         <Link href="/agent/progress/" className="account-ribbon">
           <span>
-            你的佣金账户 <ChevronRight size={20} />
+            {t("你的佣金账户")} <ChevronRight size={20} />
           </span>
           <ArrowRight size={26} strokeWidth={2.5} />
         </Link>
         <div className="partner-account-body">
           <Link href="/agent/progress/" className="account-title">
-            <h2>主账户</h2>
+            <h2>{t("主账户")}</h2>
             <ChevronRight size={23} />
           </Link>
           <div className="account-currency-row">
             <span className="currency-emblem">¥</span>
             <div>
-              <span className="account-caption">历史净收益 · CNY</span>
+              <span className="account-caption">{t("历史净收益 · CNY")}</span>
               <strong>{displayAmount(overview?.totalEarned, hidden)}</strong>
             </div>
           </div>
           <div className="account-estimate">
-            <span>今日预计 · UTC</span>
+            <span>{t("今日预计 · UTC")}</span>
             <strong
               className={
                 overview?.todayEstimatedEarnings?.startsWith("-")
@@ -187,20 +189,22 @@ export function AgentHome() {
             ].map(({ href, label, Icon }) => (
               <Link key={href} href={href}>
                 <Icon size={16} strokeWidth={1.7} />
-                {label}
+                {t(label)}
               </Link>
             ))}
           </div>
         </div>
       </section>
-      <section aria-label="最新分润" className="partner-activity">
+      <section aria-label={t("最新分润")} className="partner-activity">
         <div className="flex items-center justify-between pb-2">
-          <h2 className="text-[18px] font-semibold tracking-tight">交易</h2>
+          <h2 className="text-[18px] font-semibold tracking-tight">
+            {t("交易")}
+          </h2>
           <Link
             href="/agent/ledger/"
             className="activity-all flex min-h-11 items-center gap-1 text-sm text-[var(--agent-accent-text)]"
           >
-            全部明细
+            {t("全部明细")}
             <ChevronRight size={14} />
           </Link>
         </div>
@@ -208,7 +212,7 @@ export function AgentHome() {
           <p role="alert" className="py-6 text-sm text-[var(--agent-muted)]">
             {recentError}
             <button onClick={refresh} className="ml-3 underline">
-              重试
+              {t("重试")}
             </button>
           </p>
         ) : recentLoading && !recent.length ? (
@@ -224,7 +228,7 @@ export function AgentHome() {
           ))
         ) : (
           <p className="py-8 text-center text-sm text-[var(--agent-muted)]">
-            暂无分润入账
+            {t("暂无分润入账")}
           </p>
         )}
       </section>
@@ -244,7 +248,7 @@ export function AgentHome() {
         />
       )}
       {withdrawOpen && (
-        <Sheet title="申请提现" onClose={() => setWithdrawOpen(false)}>
+        <Sheet title={t("申请提现")} onClose={() => setWithdrawOpen(false)}>
           <WithdrawalPanel
             demo={demo}
             hidden={hidden}

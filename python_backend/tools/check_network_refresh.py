@@ -72,7 +72,7 @@ async def main():
                 q = parse_qs(url.query)
                 if url.path == "/api/admin/overview":
                     value = data["overview"]
-                elif url.path == "/api/admin/team-network":
+                elif url.path == "/api/admin/team-network/details":
                     p = int(q.get("page", ["1"])[0])
                     child = "parentId" in q
                     calls.append({"child": child, "page": p})
@@ -114,7 +114,7 @@ async def main():
                 await page.goto(base + "/admin/mobile/team/")
                 await page.get_by_role(
                     "button",
-                    name="查看" + node["displayName"] + "的代理详情",
+                    name=f"查看 {node['displayName']} 的代理详情",
                     exact=True,
                 ).click()
                 await expect(page.get_by_role("dialog")).to_be_visible()
@@ -124,7 +124,7 @@ async def main():
                 await page.get_by_role("button", name="关闭").click()
                 await page.get_by_role(
                     "button",
-                    name="展开" + node["displayName"] + "的直属团队",
+                    name=f"展开 {node['displayName']} 的直属团队",
                     exact=True,
                 ).click()
                 await expect(page.get_by_text("CHILD-PAGE-1", exact=True)).to_be_visible()

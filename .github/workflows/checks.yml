@@ -62,6 +62,8 @@ jobs:
         if: matrix.python == '3.12'
       - run: python python_backend/tools/check_review7_ui.py
         if: matrix.python == '3.12'
+      - run: python python_backend/tools/check_client_refresh.py
+        if: matrix.python == '3.12'
       - run: python python_backend/tools/check_network_refresh.py
         if: matrix.python == '3.12'
 
@@ -80,6 +82,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm format:check
+      - name: Build and smoke-test the Web image
+        run: |
+          docker build -f web/Dockerfile -t commission-web:check .
+          container=$(docker run --detach --publish 127.0.0.1:3001:3001 commission-web:check)
+          trap 'docker logs "$container"; docker rm -f "$container"' EXIT
+          curl --location --fail --silent --retry 15 --retry-connrefused http://127.0.0.1:3001/login/ > /dev/null
+          curl --location --fail --silent http://127.0.0.1:3001/admin/pc/ > /dev/null
+          curl --location --fail --silent http://127.0.0.1:3001/agent/profile/ > /dev/null
       - run: node scripts/prepare-showcase.mjs
       - run: node scripts/sync-showcase.mjs --check
       - run: pnpm --dir showcase-site install --ignore-workspace --frozen-lockfile

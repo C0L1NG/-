@@ -19,7 +19,16 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { orders, sum, money, orderTime } from "./demo.js";
+import {
+  orders,
+  postedOrders,
+  dailyPlatformNet,
+  sum,
+  money,
+  orderTime,
+  teamMembers,
+  teamPlatformContribution,
+} from "./demo.js";
 import { LanguageProvider, LanguageButton, useLanguage } from "./language";
 import { Tabs, agentTabs, ownerTabs } from "./navigation";
 import { AgentPortal } from "./wallet";
@@ -30,20 +39,17 @@ const chartColor = ["var(--blue)", "var(--violet)", "var(--amber)"];
 const roles = ["平台留存", "出单代理", "直属导师"];
 const keys = ["platform", "direct", "reward"];
 import { Logo, Demo, Amount } from "./shared";
-function Trend({ rows, days }) {
+function Trend({ values }) {
   const { t } = useLanguage();
-  const [active, setActive] = useState(null),
-    id = useId(),
-    values = Array.from({ length: days }, (_, i) =>
-      sum(
-        rows.filter((o) => o.day === 31 - days + i),
-        "platform",
-      ),
-    );
-  const max = Math.ceil(Math.max(...values) / 100000) * 100000;
+  const [active, setActive] = useState(null), id = useId();
+  const days = values.length;
+  const min = Math.floor(Math.min(0, ...values) / 100000) * 100000;
+  const max = Math.max(100000, Math.ceil(Math.max(...values) / 100000) * 100000);
+  const y = (value) => 135 - ((value - min) * 120) / (max - min);
+  const zero = y(0);
   const points = values.map((v, i) => [
     (i * 600) / (days - 1),
-    135 - (v * 120) / max,
+    y(v),
   ]);
   const line = points.map((p) => p.join(",")).join(" "),
     selected = active === null ? days - 1 : Math.min(active, days - 1);
@@ -125,7 +131,7 @@ function Trend({ rows, days }) {
             />
           ))}
           <polygon
-            points={"0,145 " + line + " 600,145"}
+            points={`0,${zero} ${line} 600,${zero}`}
             fill={"url(#" + id + ")"}
           />
           <polyline
@@ -165,8 +171,9 @@ function Trend({ rows, days }) {
 }
 function Allocation({ rows }) {
   const { t } = useLanguage();
-  const total = sum(rows, "profit"),
-    p = keys.map((k) => (100 * sum(rows, k)) / total);
+  const total = sum(rows, "profit");
+  const amounts = keys.map((key) => sum(rows, key));
+  const p = amounts.map((amount) => (total ? (100 * amount) / total : 0));
   return (
     <section className="panel allocation">
       <h2>{t("利润池分配")}</h2>
@@ -190,10 +197,8 @@ function Allocation({ rows }) {
         }}
       >
         <div>
-          <Layers3 size={18} />
-          <b>
-            100<span>%</span>
-          </b>
+          <span>{t("可分配利润")}</span>
+          <b>¥{money(total)}</b>
         </div>
       </div>
       <div className="legend">
@@ -203,7 +208,9 @@ function Allocation({ rows }) {
               <i style={{ background: chartColor[i] }} />
               {t(role)}
             </span>
-            <b>{p[i].toFixed(1)}%</b>
+            <b>
+              ¥{money(amounts[i])} <span>{p[i].toFixed(1)}%</span>
+            </b>
           </div>
         ))}
       </div>
@@ -221,6 +228,11 @@ function Split({ order: o }) {
             {t(name)} · {[30, o.mentor ? 49 : 70, 21][i]}%
           </span>
           <b>¥{money(o[keys[i]])}</b>
+          {o.reversed && (
+            <small>
+              {t("退款冲正")} −¥{money(o[keys[i]])} · {t("净额")} ¥0.00
+            </small>
+          )}
           <small>{t(["平台", o.seller, o.mentor][i])}</small>
         </div>
       ))}
@@ -306,13 +318,18 @@ function Ledger({ rows, full = false }) {
               <span>
                 <b>{o.id}</b>
                 <small>
-                  {t(o.mentor ? "两级分润" : "直推独享")} · {orderTime(o)}
+                  {t(
+                    o.reversed ? "已冲正" : o.mentor ? "两级分润" : "直推独享",
+                  )}{" "}
+                  · {orderTime(o)}
                 </small>
               </span>
             </span>
             <span>{t(o.seller)}</span>
             <span>¥{money(o.profit)}</span>
-            <b className="positive">+¥{money(o.platform)}</b>
+            <b className="positive">
+              {o.reversed ? "¥0.00" : "+¥" + money(o.platform)}
+            </b>
             <ChevronDown
               size={16}
               className={expanded === o.id ? "turned" : ""}
@@ -337,7 +354,9 @@ function Admin({ route }) {
     heading = team ? "团队网络" : audit ? "流水审计" : "资金总览";
   const [days, setDays] = useState(30);
   const rows = orders.filter((o) => o.day > 30 - days),
-    net = sum(rows, "platform"),
+    posted = postedOrders.filter((o) => o.day > 30 - days),
+    trend = dailyPlatformNet(orders, 31 - days, days),
+    net = trend.reduce((total, value) => total + value, 0),
     agents = new Set(rows.map((o) => o.seller)).size;
   return (
     <div className="shell">
@@ -429,21 +448,21 @@ function Admin({ route }) {
                     <span className="rate">{t("固定 30%")}</span>
                   </div>
                   <Amount cents={net} />
-                  <Trend key={days} rows={rows} days={days} />
+                  <Trend key={days} values={trend} />
                 </section>
-                <Allocation rows={rows} />
+                <Allocation rows={posted} />
               </div>
               <div className="stats">
                 {[
                   [
                     CircleDollarSign,
                     "全网成交额",
-                    "¥" + money(sum(rows, "gmv")),
+                    "¥" + money(sum(posted, "gmv")),
                   ],
                   [
                     Wallet,
                     "代理佣金支出",
-                    "¥" + money(sum(rows, "direct") + sum(rows, "reward")),
+                    "¥" + money(sum(posted, "direct") + sum(posted, "reward")),
                   ],
                   [
                     Users,
@@ -463,7 +482,7 @@ function Admin({ route }) {
             </>
           )}
           {team ? (
-            <OwnerTeam rows={rows} />
+            <OwnerTeam rows={posted} />
           ) : (
             <Ledger key={String(audit) + days} full={audit} rows={rows} />
           )}
@@ -481,13 +500,16 @@ function Admin({ route }) {
 }
 function OwnerTeam({ rows }) {
   const { t } = useLanguage();
-  const mentors = [...new Set(rows.map((o) => o.mentor).filter(Boolean))];
+  const mentors = teamMembers(null).sort(
+    (a, b) =>
+      teamPlatformContribution(b, rows) - teamPlatformContribution(a, rows),
+  );
   return (
     <section className="panel team-panel">
       <h2>{t("团队业绩")}</h2>
       {mentors.map((name) => {
         const team = rows.filter((o) => o.mentor === name);
-        const members = [...new Set(team.map((o) => o.seller))];
+        const members = teamMembers(name);
         return (
           <details key={name}>
             <summary>
@@ -499,10 +521,11 @@ function OwnerTeam({ rows }) {
               </span>
               <span>
                 {t("平台留存")}
-                <b>¥{money(sum(team, "platform"))}</b>
+                <b>¥{money(teamPlatformContribution(name, rows))}</b>
               </span>
               <ChevronDown size={16} />
             </summary>
+            {!members.length && <p className="muted">{t("还没有直属伙伴")}</p>}
             {members.map((n) => (
               <div className="member" key={n}>
                 <span>{t(n)}</span>

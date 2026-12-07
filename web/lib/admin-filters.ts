@@ -4,6 +4,15 @@ export type AuditFilters = DateBounds & {
   period?: "all" | "month";
   q?: string;
 };
+export function auditQuery(
+  filters: AuditFilters & { page?: string; pageSize?: string; sort?: string },
+) {
+  return new URLSearchParams(
+    Object.entries(filters).filter(
+      ([, value]) => value != null && value !== "",
+    ),
+  );
+}
 export function filteredDemoAudit(filters: AuditFilters = {}) {
   const bounds =
     filters.from || filters.to

@@ -1,31 +1,41 @@
 "use client";
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 
 import { useEffect, useState } from "react";
 import { ChevronDown, Search, UsersRound } from "lucide-react";
 import { Sheet } from "./agent-ui";
 import { adminGet } from "@/lib/admin-api";
-import type { NetworkNode, NetworkPage } from "@/lib/api-contract.generated";
+import type {
+  NetworkDetailNode,
+  NetworkDetailPage,
+  NetworkNode,
+} from "@/lib/api-contract.generated";
 import { demoNetworkNodes } from "@/lib/admin-demo-data";
 import { formatMoney } from "@/lib/money";
 
 const card =
-  "rounded-xl border border-white/[0.08] bg-[var(--console-surface)]";
+  "rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)]";
 const control =
-  "rounded-full border border-white/10 px-4 py-2 text-sm text-[var(--console-text)] disabled:opacity-30";
+  "rounded-full border border-[var(--console-line)] px-4 py-2 text-sm text-[var(--console-text)] disabled:opacity-30";
+type SelectedNode = NetworkNode &
+  Partial<Pick<NetworkDetailNode, "walletAvailable">>;
 
 function Children({
   node,
   period,
   demo,
   refreshKey,
+  onSelect,
 }: {
   node: NetworkNode;
   period: string;
   demo: boolean;
   refreshKey: number;
+  onSelect: (node: SelectedNode) => void;
 }) {
+  const { t } = useWorkspaceLanguage();
   const [page, setPage] = useState(1);
-  const [data, setData] = useState<NetworkPage | null>(null);
+  const [data, setData] = useState<NetworkDetailPage | null>(null);
   const [loading, setLoading] = useState(!demo);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -34,8 +44,8 @@ function Children({
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    adminGet<NetworkPage>(
-      `/api/admin/team-network?period=${period}&parentId=${node.id}&page=${page}&pageSize=20`,
+    adminGet<NetworkDetailPage>(
+      `/api/admin/team-network/details?period=${period}&parentId=${node.id}&page=${page}&pageSize=20`,
       controller.signal,
     )
       .then((result) => {
@@ -53,19 +63,27 @@ function Children({
       });
     return () => controller.abort();
   }, [node.id, period, page, demo, retry, refreshKey]);
-  const items = demo ? node.children : (data?.items ?? []);
+  const items = demo
+    ? node.children.map((child) => ({
+        ...child,
+        teamGmv: child.ownGmv,
+        teamPlatformContribution: child.platformContribution,
+      }))
+    : (data?.items ?? []);
   return (
-    <div className="border-t border-white/5 px-5 py-5">
+    <div className="border-t border-[var(--console-line)] px-5 py-5">
       <p className="mb-4 text-xs text-[var(--console-muted)]">
-        直属二级 · 21% 奖励仅流向该导师
+        {t("直属二级 · 21% 奖励仅流向该导师")}
       </p>
       {error && (
         <button className={control} onClick={() => setRetry((x) => x + 1)}>
-          {error} · 重试
+          {t(error)} {t("· 重试")}
         </button>
       )}
       {loading && !data ? (
-        <p className="text-sm text-[var(--console-muted)]">正在加载团队…</p>
+        <p className="text-sm text-[var(--console-muted)]">
+          {t("正在加载团队…")}
+        </p>
       ) : (
         <div className="ml-3 space-y-2 border-l border-[var(--console-line)] pl-4">
           {items.map((child) => (
@@ -73,17 +91,26 @@ function Children({
               key={child.id}
               className="flex flex-wrap items-center gap-3 rounded-lg bg-[var(--console-bg)] p-4"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-xs">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--console-raised)] text-xs">
                 {child.displayName.slice(0, 2)}
               </span>
-              <span className="min-w-0 flex-1">
-                <strong className="block text-sm">{child.displayName}</strong>
+              <button
+                type="button"
+                className="min-h-11 min-w-0 flex-1 text-left hover:underline"
+                onClick={() => onSelect(child)}
+              >
+                <strong className="block text-sm">
+                  {child.displayName === "未命名代理"
+                    ? t("未命名代理")
+                    : child.displayName}
+                </strong>
                 <span className="mt-1 block text-xs text-[var(--console-muted)]">
-                  {child.ownOrderCount} 笔 · GMV ¥{formatMoney(child.ownGmv)}
+                  {child.ownOrderCount} {t("笔 · GMV ¥")}
+                  {formatMoney(child.ownGmv)}
                 </span>
-              </span>
+              </button>
               <span className="text-right text-xs text-[var(--console-muted)]">
-                导师奖励
+                {t("导师奖励")}
                 <strong className="mt-1 block font-mono text-sm text-[var(--positive)]">
                   ¥{formatMoney(child.mentorPaidUp)}
                 </strong>
@@ -91,7 +118,9 @@ function Children({
             </div>
           ))}
           {!items.length && (
-            <p className="text-sm text-[var(--console-muted)]">暂无直属成员</p>
+            <p className="text-sm text-[var(--console-muted)]">
+              {t("暂无直属成员")}
+            </p>
           )}
         </div>
       )}
@@ -102,7 +131,7 @@ function Children({
             disabled={loading || page === 1}
             onClick={() => setPage((x) => x - 1)}
           >
-            上一页
+            {t("上一页")}
           </button>
           <span className="font-mono text-xs">
             {page}/{data?.totalPages}
@@ -112,7 +141,7 @@ function Children({
             disabled={loading || page >= (data?.totalPages ?? 1)}
             onClick={() => setPage((x) => x + 1)}
           >
-            下一页
+            {t("下一页")}
           </button>
         </div>
       )}
@@ -131,12 +160,13 @@ export function AdminNetwork({
   mobile?: boolean;
   refreshKey?: number;
 }) {
-  const [data, setData] = useState<NetworkPage | null>(null);
+  const { t } = useWorkspaceLanguage();
+  const [data, setData] = useState<NetworkDetailPage | null>(null);
   const [page, setPage] = useState(1),
     [query, setQuery] = useState(""),
     [search, setSearch] = useState("");
   const [open, setOpen] = useState<string | null>(null),
-    [selected, setSelected] = useState<NetworkNode | null>(null);
+    [selected, setSelected] = useState<SelectedNode | null>(null);
   const [loading, setLoading] = useState(!demo),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0);
@@ -163,8 +193,8 @@ export function AdminNetwork({
       pageSize: "20",
       q: search,
     });
-    adminGet<NetworkPage>(
-      "/api/admin/team-network?" + params,
+    adminGet<NetworkDetailPage>(
+      "/api/admin/team-network/details?" + params,
       controller.signal,
     )
       .then((result) => {
@@ -201,21 +231,19 @@ export function AdminNetwork({
     <section className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs tracking-widest text-[var(--console-muted)]">
-            NETWORK
-          </p>
-          <h2 className="mt-2 text-xl font-semibold">代理网络</h2>
+          <h2 className="mt-2 text-xl font-semibold">{t("代理网络")}</h2>
           <p className="mt-2 text-sm text-[var(--console-muted)]">
-            {period === "month" ? "本月 · UTC" : "全周期"} · 按平台贡献排序
+            {period === "month" ? t("本月 · UTC") : t("全周期")}{" "}
+            {t("· 按平台贡献排序")}
           </p>
         </div>
-        <label className="flex items-center gap-2 rounded-full border border-white/10 bg-[var(--console-surface)] px-4 py-2">
+        <label className="flex items-center gap-2 rounded-full border border-[var(--console-line)] bg-[var(--console-surface)] px-4 py-2">
           <Search size={16} className="text-[var(--console-muted)]" />
           <input
-            aria-label="搜索一级代理"
+            aria-label={t("搜索一级代理")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="昵称或邀请码"
+            placeholder={t("昵称或邀请码")}
             maxLength={80}
             className="w-40 bg-transparent text-sm outline-none"
           />
@@ -226,15 +254,15 @@ export function AdminNetwork({
           role="alert"
           className={card + " p-6 text-sm text-[var(--console-muted)]"}
         >
-          {error}
+          {t(error)}
           <button
             className={control + " ml-4"}
             onClick={() => setRetry((x) => x + 1)}
           >
-            重试
+            {t("重试")}
           </button>
           <a href="/login/" className="ml-4 text-[var(--positive)]">
-            登录
+            {t("登录")}
           </a>
         </div>
       )}
@@ -244,7 +272,7 @@ export function AdminNetwork({
             card + " animate-pulse p-12 text-sm text-[var(--console-muted)]"
           }
         >
-          正在加载…
+          {t("正在加载…")}
         </div>
       ) : (
         <div
@@ -264,11 +292,16 @@ export function AdminNetwork({
                     </span>
                     <button
                       onClick={() => setSelected(node)}
-                      aria-label={"查看" + node.displayName + "的代理详情"}
+                      aria-label={t("查看 {name} 的代理详情").replace(
+                        "{name}",
+                        () => node.displayName,
+                      )}
                       className="min-w-0 flex-1 text-left"
                     >
                       <strong className="block truncate">
-                        {node.displayName}
+                        {node.displayName === "未命名代理"
+                          ? t("未命名代理")
+                          : node.displayName}
                       </strong>
                       <span className="mt-1 block font-mono text-xs text-[var(--console-muted)]">
                         {node.referralCode}
@@ -279,11 +312,11 @@ export function AdminNetwork({
                     </span>
                     <button
                       aria-expanded={open === node.id}
-                      aria-label={
-                        (open === node.id ? "收起" : "展开") +
-                        node.displayName +
-                        "的直属团队"
-                      }
+                      aria-label={t(
+                        open === node.id
+                          ? t("收起 {name} 的直属团队")
+                          : t("展开 {name} 的直属团队"),
+                      ).replace("{name}", () => node.displayName)}
                       disabled={!node.teamSize}
                       onClick={() =>
                         setOpen((x) => (x === node.id ? null : node.id))
@@ -298,21 +331,21 @@ export function AdminNetwork({
                   </div>
                   <div className="mt-5 grid grid-cols-3 gap-3 text-xs text-[var(--console-muted)]">
                     <span>
-                      团队 GMV
+                      {t("团队 GMV")}
                       <strong className="mt-2 block break-all font-mono text-sm text-[var(--console-text)]">
                         ¥{formatMoney(node.teamGmv)}
                       </strong>
                     </span>
                     <span>
-                      平台贡献
+                      {t("平台贡献")}
                       <strong className="mt-2 block break-all font-mono text-sm text-[var(--positive)]">
                         ¥{formatMoney(node.teamPlatformContribution)}
                       </strong>
                     </span>
                     <span>
-                      直属团队
+                      {t("直属团队")}
                       <strong className="mt-2 block font-mono text-sm text-[var(--console-text)]">
-                        {node.teamSize} 人
+                        {node.teamSize} {t("人")}
                       </strong>
                     </span>
                   </div>
@@ -323,13 +356,14 @@ export function AdminNetwork({
                     period={period}
                     demo={demo}
                     refreshKey={refreshKey}
+                    onSelect={setSelected}
                   />
                 )}
               </article>
             ))}
             {!nodes.length && (
               <p className={card + " p-8 text-sm text-[var(--console-muted)]"}>
-                没有符合条件的一级代理
+                {t("没有符合条件的一级代理")}
               </p>
             )}
           </div>
@@ -337,30 +371,36 @@ export function AdminNetwork({
             <aside className={card + " sticky top-28 p-6"}>
               <UsersRound className="text-[var(--positive)]" />
               <h3 className="mt-4 font-bold">
-                {selected?.displayName ?? "代理透视"}
+                {selected?.displayName === "未命名代理"
+                  ? t("未命名代理")
+                  : (selected?.displayName ?? t("代理透视"))}
               </h3>
               {selected ? (
                 <>
                   <p className="mt-6 text-sm text-[var(--console-muted)]">
-                    钱包可用余额
+                    {t("钱包可用余额")}
                   </p>
                   <p className="mt-2 break-all font-mono text-3xl">
-                    ¥{formatMoney(selected.balance)}
+                    {selected.walletAvailable === false
+                      ? t("钱包未建立")
+                      : "¥" + formatMoney(selected.balance)}
                   </p>
                   <p className="mt-6 text-sm text-[var(--console-muted)]">
-                    历史净收益
+                    {t("历史净收益")}
                   </p>
                   <p className="mt-2 font-mono">
-                    ¥{formatMoney(selected.totalEarned)}
+                    {selected.walletAvailable === false
+                      ? "—"
+                      : "¥" + formatMoney(selected.totalEarned)}
                   </p>
                   <p className="mt-6 text-sm text-[var(--console-muted)]">
-                    直属团队 {selected.teamSize} 人 · 自身 GMV ¥
+                    {t("直属团队")} {selected.teamSize} {t("人 · 自身 GMV ¥")}
                     {formatMoney(selected.ownGmv)}
                   </p>
                 </>
               ) : (
                 <p className="mt-4 text-sm text-[var(--console-muted)]">
-                  点击代理昵称查看钱包与团队规模。
+                  {t("点击代理昵称查看钱包与团队规模。")}
                 </p>
               )}
             </aside>
@@ -369,29 +409,37 @@ export function AdminNetwork({
       )}
       {mobile && selected && (
         <Sheet
-          title={selected.displayName + " · 代理详情"}
+          title={selected.displayName + t(" · 代理详情")}
           onClose={() => setSelected(null)}
         >
           <dl className="space-y-5 text-sm">
             <div>
-              <dt className="text-[var(--console-muted)]">钱包可用余额</dt>
+              <dt className="text-[var(--console-muted)]">
+                {t("钱包可用余额")}
+              </dt>
               <dd className="mt-2 break-all font-mono text-2xl">
-                ¥{formatMoney(selected.balance)}
+                {selected.walletAvailable === false
+                  ? t("钱包未建立")
+                  : "¥" + formatMoney(selected.balance)}
               </dd>
             </div>
             <div>
-              <dt className="text-[var(--console-muted)]">历史净收益</dt>
+              <dt className="text-[var(--console-muted)]">{t("历史净收益")}</dt>
               <dd className="mt-2 break-all font-mono">
-                ¥{formatMoney(selected.totalEarned)}
+                {selected.walletAvailable === false
+                  ? "—"
+                  : "¥" + formatMoney(selected.totalEarned)}
               </dd>
             </div>
             <div>
-              <dt className="text-[var(--console-muted)]">直属成员</dt>
-              <dd className="mt-2 font-mono">{selected.teamSize} 人</dd>
+              <dt className="text-[var(--console-muted)]">{t("直属成员")}</dt>
+              <dd className="mt-2 font-mono">
+                {selected.teamSize} {t("人")}
+              </dd>
             </div>
             <div>
               <dt className="text-[var(--console-muted)]">
-                团队 GMV · {period === "month" ? "本月" : "全周期"}
+                {t("团队 GMV ·")} {period === "month" ? t("本月") : t("全周期")}
               </dt>
               <dd className="mt-2 break-all font-mono">
                 ¥{formatMoney(selected.teamGmv)}
@@ -403,7 +451,9 @@ export function AdminNetwork({
       {!demo && ((data?.totalPages ?? 0) > 1 || page > 1) && (
         <div className="flex items-center justify-between">
           <span className="text-xs text-[var(--console-muted)]">
-            共 {data?.total} 位一级代理 · 第 {page} 页
+            {t("共 {total} 位一级代理 · 第 {page} 页")
+              .replace("{total}", String(data?.total ?? 0))
+              .replace("{page}", String(page))}
           </span>
           <div className="flex gap-2">
             <button
@@ -411,14 +461,14 @@ export function AdminNetwork({
               disabled={loading || page === 1}
               onClick={() => setPage((x) => x - 1)}
             >
-              上一页
+              {t("上一页")}
             </button>
             <button
               className={control}
               disabled={loading || page >= (data?.totalPages ?? 1)}
               onClick={() => setPage((x) => x + 1)}
             >
-              下一页
+              {t("下一页")}
             </button>
           </div>
         </div>

@@ -12,6 +12,7 @@ type AgentResource =
   | "mini-program-code"
   | "progress"
   | "payout-accounts"
+  | "payout-accounts/decisions"
   | "withdrawals"
   | `withdrawal-intents/${string}`
   | "wallet";
@@ -24,9 +25,12 @@ type AdminResource =
   | "overview"
   | "team-tree"
   | "commission-audit"
+  | "commission-audit/details"
   | "team-network"
+  | "team-network/details"
   | "commission-export"
   | "payout-accounts/pending"
+  | "payout-accounts/decisions"
   | `withdrawals/${string}/payout-details`
   | "payout-accounts"
   | "withdrawals"

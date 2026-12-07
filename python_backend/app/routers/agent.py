@@ -40,7 +40,7 @@ from ..schemas import (
     TeamPage,
     WechatLogin,
 )
-from ..security import current_agent_id, sign_agent_token
+from ..security import Identity, current_agent_id, current_agent_identity, sign_agent_token
 from ..validation import agent_query, public_query
 from ..wechat import new_referral_code
 from .auth import revoke_session
@@ -198,9 +198,11 @@ class BindBody(BaseModel):
 
 @router.post("/bind-parent", response_model=ParentBinding)
 async def bind_parent(
-    body: BindBody, request: Request, agent_id: uuid.UUID = Depends(current_agent_id)
+    body: BindBody, request: Request, identity: Identity = Depends(current_agent_identity)
 ):
-    return await bind_direct_parent(agent_id, body.referralCode, request.app.state.session_factory)
+    return await bind_direct_parent(
+        identity.user_id, body.referralCode, request.app.state.session_factory, identity=identity
+    )
 
 
 @router.get("/mini-program-code", response_model=MiniProgramCode)
@@ -224,6 +226,7 @@ async def mini_program_code(
     if len(scene) > 32:
         raise APIError(409, "REFERRAL_CODE_TOO_LONG")
     page = "pages/home/index"
+    await session.rollback()  # Release the read snapshot before the external network call.
     data, content_type = await wechat.get_unlimited_code(scene, page)
     return {
         "scene": scene,

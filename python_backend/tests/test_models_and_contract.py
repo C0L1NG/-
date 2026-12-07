@@ -464,7 +464,7 @@ class RichAdminSession(AdminSession):
                 settlement_status=SettlementStatus.SETTLED,
                 created_at=datetime(2026, 9, 25, 12, 30, tzinfo=timezone.utc),
             )
-            return FakeResult([(order, self.child_id, "出单")])
+            return FakeResult([(order, self.child_id, "出单", order.created_at)])
         if "FROM commission_logs JOIN users" in sql:
             promoter = CommissionLog(
                 order_id=self.order_id,
@@ -481,6 +481,8 @@ class RichAdminSession(AdminSession):
                 commission_amount=Decimal("21.00"),
             )
             return FakeResult([(promoter, "出单"), (mentor, "导师")])
+        if "FROM wallet_movements" in sql:
+            return FakeResult([(str(self.order_id), "platform", Decimal("-30.00"))])
         return await super().execute(statement)
 
 
@@ -503,6 +505,12 @@ async def test_admin_tree_and_audit_keep_two_level_contract():
         assert item["platform"] == {"ratePercent": 30, "amount": "30.00"}
         assert item["promoterCommission"]["amount"] == "49.00"
         assert item["mentorCommission"]["amount"] == "21.00"
+        assert "net" not in item
+        details = await client.get("/api/admin/commission-audit/details", headers=headers)
+        assert details.status_code == 200
+        item = details.json()["items"][0]
+        assert item["reversal"] == {"platform": "-30.00", "promoter": "0.00", "mentor": "0.00"}
+        assert item["net"] == {"platform": "0.00", "promoter": "49.00", "mentor": "21.00"}
 
 
 class FakeWechat:
@@ -524,6 +532,9 @@ class LoginTransaction:
 
 
 class LoginSession(FakeSession):
+    async def rollback(self):
+        pass
+
     user_id = uuid.UUID("44444444-4444-4444-8444-444444444444")
     calls = 0
 

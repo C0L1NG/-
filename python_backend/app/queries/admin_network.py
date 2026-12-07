@@ -11,7 +11,7 @@ from ..models import (
 from .performance import promoter_performance
 
 
-async def network_page(session, parent_id, page, page_size, window, query):
+async def network_page(session, parent_id, page, page_size, window, query, *, detailed=False):
     filters = [
         User.role == UserRole.AGENT,
         User.parent_id == parent_id if parent_id else User.parent_id.is_(None),
@@ -103,6 +103,7 @@ async def network_page(session, parent_id, page, page_size, window, query):
                 "displayName": user.display_name or "未命名代理",
                 "referralCode": user.referral_code,
                 "balance": money(balance),
+                **({"walletAvailable": balance is not None} if detailed else {}),
                 "totalEarned": money(earned),
                 "ownGmv": money(orders.get(user.id, (0, 0))[0]),
                 "ownOrderCount": orders.get(user.id, (0, 0))[1],

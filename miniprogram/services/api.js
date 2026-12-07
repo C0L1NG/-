@@ -4,6 +4,12 @@ const messages = {
   REFUND_REVIEW_REQUIRED: "有退款正在核对，请等待核对完成后继续操作。",
   VERIFIED_PAYOUT_ACCOUNT_REQUIRED: "请选择当前已核验的收款账户。",
   IDEMPOTENCY_CONFLICT: "申请内容与原记录不一致，请先核对原申请结果。",
+  REFERRAL_NOT_FOUND: "邀请链接不可用",
+  THIRD_LEVEL_FORBIDDEN: "二级伙伴不能继续招募代理",
+  INVALID_REFERRAL_CODE: "邀请码无效，请重新扫码。",
+  SELF_REFERRAL: "不能绑定自己的邀请码。",
+  PARENT_ALREADY_BOUND: "此账户已有直属导师。",
+  AGENT_HAS_TEAM: "已有直属团队，不能成为二级伙伴。",
   SESSION_REVOKED: "登录状态已失效，请重新登录。",
 };
 let loginFlight = null;
@@ -35,14 +41,21 @@ function send(path, options = {}) {
           : reject(
               Object.assign(
                 new Error(
-                  messages[data.code] ||
-                    data.message ||
+                  messages[data?.code] ||
+                    data?.message ||
                     "请求未能完成，请稍后重试。",
                 ),
                 { statusCode, data },
               ),
             ),
-      fail: reject,
+      fail: ({ errMsg = "" } = {}) =>
+        reject(
+          Object.assign(new Error("请求未能完成，请稍后重试。"), {
+            code: errMsg.includes("timeout")
+              ? "NETWORK_TIMEOUT"
+              : "NETWORK_UNAVAILABLE",
+          }),
+        ),
     }),
   );
 }
@@ -85,6 +98,22 @@ function login(referralCode, renew = false) {
   loginFlight = flight;
   return flight;
 }
+function clearSession() {
+  epoch += 1;
+  stopped = true;
+  loginFlight = null;
+  wx.removeStorageSync("agent_access_token");
+  wx.removeStorageSync("agent_user_id");
+  if (typeof getApp === "function") {
+    getApp().globalData.authenticated = false;
+    getApp().globalData.loggedOut = true;
+    getApp().clearReferral?.();
+    getApp().lastBoundReferral = "";
+  }
+  // Destroy every cached tab page before waiting for any network response.
+  if (typeof wx.reLaunch === "function")
+    wx.reLaunch({ url: "/pages/profile/index" });
+}
 function request(path, options = {}) {
   const requestEpoch = epoch;
   if (stopped) return Promise.reject(cancelled());
@@ -94,22 +123,34 @@ function request(path, options = {}) {
       return result;
     })
     .catch(async (error) => {
-      if (
-        !current(requestEpoch) ||
-        error.statusCode !== 401 ||
-        options.noRenew ||
-        (typeof getApp === "function" &&
-          getApp().globalData.authenticated === false)
-      )
+      if (!current(requestEpoch)) throw error;
+      const mayRenew =
+        error.statusCode === 401 &&
+        error.data?.code !== "SESSION_REVOKED" &&
+        !options.noRenew &&
+        !(
+          typeof getApp === "function" &&
+          getApp().globalData.authenticated === false
+        );
+      if (!mayRenew) {
+        if ([401, 403].includes(error.statusCode)) clearSession();
         throw error;
-      // Single-flight renewal; POST callers supply business idempotency keys.
-      await login(undefined, true);
-      if (!current(requestEpoch)) throw cancelled();
-      const result = await send(path, options);
-      if (!current(requestEpoch)) throw cancelled();
-      return result;
+      }
+      try {
+        // Single-flight renewal; POST callers supply business idempotency keys.
+        await login(undefined, true);
+        if (!current(requestEpoch)) throw cancelled();
+        const result = await send(path, options);
+        if (!current(requestEpoch)) throw cancelled();
+        return result;
+      } catch (failure) {
+        if (current(requestEpoch) && [401, 403].includes(failure.statusCode))
+          clearSession();
+        throw failure;
+      }
     });
 }
+
 module.exports = {
   request,
   login,
@@ -126,14 +167,7 @@ module.exports = {
   isCurrent: current,
   logout: () => {
     const token = wx.getStorageSync("agent_access_token") || "";
-    epoch += 1;
-    stopped = true;
-    loginFlight = null;
-    wx.removeStorageSync("agent_access_token");
-    if (typeof getApp === "function") {
-      getApp().globalData.authenticated = false;
-      getApp().globalData.loggedOut = true;
-    }
+    clearSession();
     return send("/api/agent/logout", { method: "POST", token });
   },
 };

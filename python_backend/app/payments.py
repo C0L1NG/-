@@ -14,6 +14,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .commission import settle_locked_order
+from .db import posting_time
 from .errors import APIError
 from .models import (
     CommissionLog,
@@ -27,6 +28,8 @@ from .models import (
     SettlementStatus,
     Wallet,
 )
+from .order_events import lock_order_events, pending_refund
+from .security import verify_write_identity
 from .wallets import move_account
 
 
@@ -56,7 +59,9 @@ def verify_merchant_signature(secret: str, raw: bytes, timestamp: str, signature
         raise APIError(401, "INVALID_PAYMENT_SIGNATURE")
 
 
-async def reverse_locked_order(session: AsyncSession, order: Order, reference: str) -> dict:
+async def reverse_locked_order(
+    session: AsyncSession, order: Order, reference: str, *, posted_at: datetime
+) -> dict:
     if order.payment_status == PaymentStatus.REFUNDED:
         prior = await session.scalar(select(Refund).where(Refund.order_id == order.id))
         if prior is None:
@@ -77,11 +82,18 @@ async def reverse_locked_order(session: AsyncSession, order: Order, reference: s
         if platform is None or not logs:
             raise APIError(409, "ACCOUNT_RECONCILIATION_REQUIRED")
         platform_amount = platform.commission_amount
-        await move_account(session, None, str(order.id), "refund", platform_amount)
+        await move_account(
+            session, None, str(order.id), "refund", platform_amount, posted_at=posted_at
+        )
         for log in sorted(logs, key=lambda item: item.recipient_id.hex):
             agent_amount += log.commission_amount
             await move_account(
-                session, log.recipient_id, str(order.id), "refund", log.commission_amount
+                session,
+                log.recipient_id,
+                str(order.id),
+                "refund",
+                log.commission_amount,
+                posted_at=posted_at,
             )
     elif order.settlement_status != SettlementStatus.PENDING:
         raise APIError(409, "INVALID_REFUND_STATE")
@@ -92,13 +104,14 @@ async def reverse_locked_order(session: AsyncSession, order: Order, reference: s
             total_amount=order.total_amount,
             platform_amount=platform_amount,
             agent_amount=agent_amount,
+            created_at=posted_at,
         )
     )
     order.payment_status = PaymentStatus.REFUNDED
     order.refund_pending = False
     order.settlement_status = SettlementStatus.REVERSED
-    order.refunded_at = datetime.now(timezone.utc)
-    order.updated_at = datetime.now(timezone.utc)
+    order.refunded_at = posted_at
+    order.updated_at = posted_at
     return {"status": "refunded", "orderId": str(order.id)}
 
 
@@ -110,6 +123,7 @@ async def accept_payment_notice(notice: PaymentNotice, session_factory) -> dict:
     # Receipt commits independently. A settlement rollback must not lose merchant evidence.
     async with session_factory() as session:
         async with session.begin():
+            await lock_order_events(session, notice.orderId)
             # Serialize durable receipt with settlement. Once a valid refund is
             # committed, manual settlement and new payouts must respect its hold.
             order = await session.scalar(
@@ -164,12 +178,23 @@ async def accept_payment_notice(notice: PaymentNotice, session_factory) -> dict:
     return await process_payment_inbox(inbox_id, session_factory)
 
 
-async def process_payment_inbox(inbox_id: uuid.UUID, session_factory, *, due_only=False) -> dict:
+async def process_payment_inbox(
+    inbox_id: uuid.UUID, session_factory, *, due_only=False, identity=None
+) -> dict:
     failure = None
     async with session_factory() as session:
         async with session.begin():
+            if identity is not None:
+                await verify_write_identity(session, identity)
+            receipt = await session.get(PaymentInbox, inbox_id)
+            if receipt is None:
+                raise APIError(404, "PAYMENT_INBOX_NOT_FOUND")
+            await lock_order_events(session, receipt.payload["orderId"])
             inbox = await session.scalar(
-                select(PaymentInbox).where(PaymentInbox.id == inbox_id).with_for_update()
+                select(PaymentInbox)
+                .where(PaymentInbox.id == inbox_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
             )
             if inbox is None:
                 raise APIError(404, "PAYMENT_INBOX_NOT_FOUND")
@@ -228,6 +253,7 @@ async def apply_payment_notice(notice: PaymentNotice, payload_hash: str, session
     reference = f"{notice.provider}:{notice.transactionId}"
     if len(reference) > 128:
         raise APIError(400, "INVALID_PAYMENT_REFERENCE")
+    posted_at = await posting_time(session)
     if notice.type == "paid":
         if order.payment_reference and order.payment_reference != reference:
             raise APIError(409, "PAYMENT_REFERENCE_CONFLICT")
@@ -239,41 +265,20 @@ async def apply_payment_notice(notice: PaymentNotice, payload_hash: str, session
                 raise APIError(409, "INVALID_PAYMENT_STATE")
             order.payment_status = PaymentStatus.PAID
             order.payment_reference = reference
-            order.paid_at = order.paid_at or datetime.now(timezone.utc)
+            order.paid_at = order.paid_at or posted_at
             await session.flush()
-            if order.refund_pending:
-                # Reordered full-refund evidence cancels the pending allocation in
-                # this same transaction: no commission becomes spendable in between.
-                refunds = (
-                    await session.scalars(
-                        select(PaymentInbox)
-                        .where(
-                            PaymentInbox.payload["orderId"].astext == str(order.id),
-                            PaymentInbox.payload["type"].astext == "refunded",
-                            PaymentInbox.status != "processed",
-                        )
-                        .order_by(PaymentInbox.created_at, PaymentInbox.id)
-                    )
-                ).all()
-                refund = next(
-                    (
-                        PaymentNotice.model_validate(item.payload)
-                        for item in refunds
-                        if Decimal(item.payload["amount"]) == order.total_amount
-                        and len(f"{item.payload['provider']}:{item.payload['transactionId']}")
-                        <= 128
-                    ),
-                    None,
-                )
-                if refund is None:
+            refund_payload = await pending_refund(session, order)
+            if order.refund_pending or refund_payload:
+                if refund_payload is None:
                     raise APIError(409, "REFUND_REVIEW_REQUIRED")
+                refund = PaymentNotice.model_validate(refund_payload)
                 result = await reverse_locked_order(
-                    session, order, f"{refund.provider}:{refund.transactionId}"
+                    session, order, f"{refund.provider}:{refund.transactionId}", posted_at=posted_at
                 )
             else:
-                result = await settle_locked_order(session, order)
+                result = await settle_locked_order(session, order, posted_at=posted_at)
     else:
-        result = await reverse_locked_order(session, order, reference)
+        result = await reverse_locked_order(session, order, reference, posted_at=posted_at)
     session.add(
         PaymentEvent(
             provider=notice.provider,
@@ -281,6 +286,7 @@ async def apply_payment_notice(notice: PaymentNotice, payload_hash: str, session
             payload_hash=payload_hash,
             order_id=order.id,
             event_type=notice.type,
+            created_at=posted_at,
         )
     )
     return result

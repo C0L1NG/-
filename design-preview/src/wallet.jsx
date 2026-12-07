@@ -23,7 +23,7 @@ import {
   money,
   myShare,
   orderTime,
-  sum,
+  teamMembers,
 } from "./demo";
 import { Amount, Demo, Dialog, Logo } from "./shared";
 import { useLanguage, LanguageButton } from "./language";
@@ -32,23 +32,42 @@ import { Tabs, agentTabs } from "./navigation";
 const isTeam = (order) => order.mentor === agent;
 const rate = (order) => (isTeam(order) ? 21 : order.mentor ? 49 : 70);
 const teamOrders = activity.filter(isTeam);
-const members = [...new Set(teamOrders.map((order) => order.seller))];
-const teamEarnings = sum(teamOrders, "reward");
+const members = teamMembers(agent);
+const teamEarnings = teamOrders.reduce(
+  (total, order) => total + myShare(order),
+  0,
+);
 const referralCode = "FOLIO-LC";
-function Feed({ rows, open }) {
+const eventTitle = (order) =>
+  order.entryType === "refund"
+    ? "退款冲正"
+    : isTeam(order)
+      ? "团队出单奖励"
+      : "自己出单";
+const signedShare = (order) =>
+  (order.entryType === "refund" ? "−¥" : "+¥") +
+  money(Math.abs(myShare(order)));
+
+function Feed({ rows, open, hidden }) {
   const { t } = useLanguage();
   return rows.map((order) => (
-    <button key={order.id} className="feed-row" onClick={() => open(order)}>
+    <button
+      key={order.eventId}
+      className="feed-row"
+      onClick={() => open(order)}
+    >
       <span className={"sicon " + (isTeam(order) ? "violet" : "mint")}>
         {isTeam(order) ? <Users /> : <ReceiptText />}
       </span>
       <span>
-        <b>{t(isTeam(order) ? "团队出单奖励" : "自己出单")}</b>
+        <b>{t(eventTitle(order))}</b>
         <small>
           {rate(order)}% · {orderTime(order)}
         </small>
       </span>
-      <strong>+¥{money(myShare(order))}</strong>
+      <strong className={order.entryType === "refund" ? "negative" : ""}>
+        {hidden ? "••••••" : signedShare(order)}
+      </strong>
     </button>
   ));
 }
@@ -85,12 +104,21 @@ function Progress() {
             <span>
               <b>{t(name)}</b>
               <small>
-                {t("出单笔数")} · {rows.length}
+                {t("出单笔数")} ·{" "}
+                {
+                  rows.filter((order) => order.entryType === "commission")
+                    .length
+                }
               </small>
             </span>
             <span>
               {t("贡献佣金")}
-              <b>¥{money(sum(rows, "reward"))}</b>
+              <b>
+                ¥
+                {money(
+                  rows.reduce((total, order) => total + myShare(order), 0),
+                )}
+              </b>
             </span>
           </div>
         );
@@ -98,7 +126,7 @@ function Progress() {
     </section>
   );
 }
-function AgentLedger({ open }) {
+function AgentLedger({ open, hidden }) {
   const { t } = useLanguage(),
     [filter, setFilter] = useState("全部"),
     [limit, setLimit] = useState(15);
@@ -123,7 +151,7 @@ function AgentLedger({ open }) {
           </button>
         ))}
       </div>
-      <Feed rows={rows.slice(0, limit)} open={open} />
+      <Feed rows={rows.slice(0, limit)} open={open} hidden={hidden} />
       {rows.length > limit && (
         <button className="sub-button" onClick={() => setLimit(limit + 15)}>
           {t("查看更多")}
@@ -222,7 +250,10 @@ function Profile({ show }) {
     <section className="agent-page">
       <h1>{t("我的")}</h1>
       <div className="profile-box">
-        <h2 className="referral-heading"><Share2 size={20}/>{t("专属推广")}</h2>
+        <h2 className="referral-heading">
+          <Share2 size={20} />
+          {t("专属推广")}
+        </h2>
         <Referral />
       </div>
       <button className="settings-row" onClick={() => show("佣金账户")}>
@@ -257,7 +288,7 @@ export function AgentPortal({ route }) {
     modal = sheet?.route === route ? sheet : null;
   const show = (title, order = null) => setSheet({ route, title, order });
   const close = () => setSheet(null),
-    open = (o) => show("单笔入账", o);
+    open = (o) => show(o.entryType === "refund" ? "退款冲正" : "单笔入账", o);
   React.useEffect(() => setSheet(null), [route]);
   return (
     <div className="wallet-stage">
@@ -314,6 +345,16 @@ export function AgentPortal({ route }) {
                 <Logo />
                 <span>{t("人民币")}</span>
               </div>
+              <div className="card-balances">
+                <span>
+                  {t("冻结与待处理")}{" "}
+                  <b>{hidden ? "••••" : "¥" + money(frozen + spent)}</b>
+                </span>
+                <span>
+                  {t("最近变动")}{" "}
+                  <b>{hidden ? "••••" : signedShare(activity[0])}</b>
+                </span>
+              </div>
               <div className="card-foot">
                 <span>
                   <small>{t("佣金账户")}</small>
@@ -334,20 +375,26 @@ export function AgentPortal({ route }) {
                   <ChevronRight size={14} />
                 </a>
               </div>
-              <Feed rows={activity.slice(0, 2)} open={open} />
+              <Feed rows={activity.slice(0, 2)} open={open} hidden={hidden} />
             </section>
           </>
         )}
         {route === "progress" && <Progress />}
-        {route === "ledger" && <AgentLedger open={open} />}{" "}
+        {route === "ledger" && <AgentLedger open={open} hidden={hidden} />}{" "}
         {route === "profile" && <Profile show={show} />}
         <Tabs items={agentTabs} route={route} />
         {modal && (
           <Dialog title={t(modal.title)} close={close}>
-            {modal.title === "单笔入账" && (
+            {modal.order && (
               <>
-                <p className="modal-balance positive">
-                  +¥{money(myShare(modal.order))}
+                <p
+                  className={
+                    modal.order.entryType === "refund"
+                      ? "modal-balance negative"
+                      : "modal-balance positive"
+                  }
+                >
+                  {hidden ? "••••••" : signedShare(modal.order)}
                 </p>
                 <dl>
                   <dt>{t("订单号")}</dt>
@@ -372,7 +419,7 @@ export function AgentPortal({ route }) {
                 ].map(([label, value]) => (
                   <React.Fragment key={label}>
                     <dt>{t(label)}</dt>
-                    <dd>¥{money(value)}</dd>
+                    <dd>{hidden ? "••••••" : "¥" + money(value)}</dd>
                   </React.Fragment>
                 ))}
               </dl>

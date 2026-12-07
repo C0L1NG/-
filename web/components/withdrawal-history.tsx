@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { useEffect, useState } from "react";
 import type {
   WithdrawalPage,
@@ -6,7 +7,7 @@ import type {
 } from "@/lib/api-contract.generated";
 import { displayAmount } from "@/lib/money";
 import { RefreshStatus, useLiveRefresh } from "./live-refresh";
-const statusNames = {
+export const withdrawalStatus = {
   pending: "待审核",
   processing: "平台处理中",
   paid: "已付款",
@@ -23,6 +24,7 @@ export function WithdrawalHistory({
   demoItems?: WithdrawalData[];
   refreshKey?: number;
 }) {
+  const { t } = useWorkspaceLanguage();
   const [page, setPage] = useState(1);
   const { revision, refresh } = useLiveRefresh(!demoItems);
   const [at, setAt] = useState<string | null>(null);
@@ -61,7 +63,7 @@ export function WithdrawalHistory({
   return (
     <section className="mt-7 border-t border-[var(--agent-line,rgba(255,255,255,.1))] pt-5">
       <h3 className="text-sm font-bold text-[var(--agent-text,#F5F5F5)]">
-        {scope === "admin" ? "全平台提现记录" : "我的提现记录"}
+        {scope === "admin" ? t("全平台提现记录") : t("我的提现记录")}
       </h3>
       <RefreshStatus
         demo={Boolean(demoItems)}
@@ -74,14 +76,14 @@ export function WithdrawalHistory({
           role="alert"
           className="mt-3 text-xs text-[var(--agent-accent-text,#F5F5F5)]"
         >
-          {error}
+          {t(error)}
           <button type="button" className="ml-2" onClick={refresh}>
-            重试
+            {t("重试")}
           </button>
         </p>
       ) : !data ? (
         <p className="mt-3 text-xs text-[var(--agent-muted,#929292)]">
-          读取中…
+          {t("读取中…")}
         </p>
       ) : (
         <>
@@ -96,7 +98,7 @@ export function WithdrawalHistory({
                     {displayAmount(item.amount, hidden)}
                   </strong>
                   <span className="text-[var(--agent-text,#C5C5C5)]">
-                    {statusNames[item.status]}
+                    {t(withdrawalStatus[item.status])}
                   </span>
                 </div>
                 <p className="mt-2 break-all font-mono leading-5 text-[var(--agent-muted,#929292)]">
@@ -106,13 +108,15 @@ export function WithdrawalHistory({
                   {item.rejectionReason && (
                     <>
                       <br />
-                      驳回原因：{item.rejectionReason}
+                      {t("驳回原因：")}
+                      {item.rejectionReason}
                     </>
                   )}
                   {item.payoutReference && (
                     <>
                       <br />
-                      处理凭据：{item.payoutReference}
+                      {t("处理凭据：")}
+                      {item.payoutReference}
                     </>
                   )}
                 </p>
@@ -121,7 +125,7 @@ export function WithdrawalHistory({
           </div>
           {!data.items.length && (
             <p className="mt-3 text-xs text-[var(--agent-muted,#929292)]">
-              暂无提现申请
+              {t("暂无提现申请")}
             </p>
           )}
           {data.total > 5 && (
@@ -131,7 +135,7 @@ export function WithdrawalHistory({
                 disabled={page === 1}
                 onClick={() => setPage((x) => x - 1)}
               >
-                上一页
+                {t("上一页")}
               </button>
               <span>
                 {page} / {Math.ceil(data.total / 5)}
@@ -141,7 +145,7 @@ export function WithdrawalHistory({
                 disabled={page * 5 >= data.total}
                 onClick={() => setPage((x) => x + 1)}
               >
-                下一页
+                {t("下一页")}
               </button>
             </div>
           )}

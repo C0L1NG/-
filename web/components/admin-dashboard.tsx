@@ -1,4 +1,8 @@
 "use client";
+import {
+  WorkspaceLanguageButton,
+  useWorkspaceLanguage,
+} from "@/lib/workspace-language";
 import Link from "next/link";
 import { AdminMetrics } from "./admin-metrics";
 import { useEffect, useRef, useState } from "react";
@@ -19,12 +23,13 @@ import {
   demoAdminOverviewMonth,
 } from "@/lib/admin-demo-data";
 import type { AdminOverview, AuditPage } from "@/lib/admin-types";
+import type { AuditDetailPage } from "@/lib/api-contract.generated";
 import { Skeleton } from "./admin-dark-ui";
 import { AdminNetwork } from "./admin-network";
 import { AdminTreasury } from "./admin-treasury";
 import { AdminAuditTable } from "./admin-audit-table";
 import { exportAdminAudit } from "@/lib/admin-export";
-import { filteredDemoAudit } from "@/lib/admin-filters";
+import { auditQuery, filteredDemoAudit } from "@/lib/admin-filters";
 import { AdminOperations, type TreasuryFocus } from "./admin-operations";
 import { WalletSummary } from "./wallet-summary";
 import { RefreshStatus, useLiveRefresh } from "./live-refresh";
@@ -44,6 +49,7 @@ const sections = [
 ] as const;
 const PAGE_SIZE = 8;
 export function AdminDashboard({ demo = false }: { demo?: boolean }) {
+  const { t } = useWorkspaceLanguage();
   const [view, setView] = useState<Workspace>("overview");
   const [period, setPeriod] = useState<"all" | "month">("all");
   const [bounds, setBounds] = useState<DateBounds>({});
@@ -157,15 +163,14 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
     const controller = new AbortController();
     setAuditLoading(true);
     setAuditError("");
-    adminGet<AuditPage>(
-      "/api/admin/commission-audit?" +
-        new URLSearchParams(
-          Object.entries({
-            ...auditFilters,
-            page: String(page),
-            pageSize: String(PAGE_SIZE),
-          }).filter(([, value]) => value !== undefined) as [string, string][],
-        ),
+    adminGet<AuditDetailPage>(
+      "/api/admin/commission-audit/details?" +
+        auditQuery({
+          ...auditFilters,
+          sort: "activity",
+          page: String(page),
+          pageSize: String(PAGE_SIZE),
+        }),
       controller.signal,
     )
       .then((value) => {
@@ -189,7 +194,9 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
     try {
       const count = await exportAdminAudit(demo, auditFilters);
       setMessage(
-        count === null ? "对账文件已生成" : `已导出 ${count} 笔演示订单`,
+        count === null
+          ? "对账文件已生成"
+          : t("已导出 {count} 笔演示订单").replace("{count}", String(count)),
       );
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "导出失败，请重试");
@@ -218,47 +225,47 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
       period,
       page: 1,
       q: search,
-      bounds: {},
+      bounds,
     });
     window.history.pushState(null, "", url);
     setView(next);
     setPage(1);
-    setBounds({});
     setMessage("");
   }
   const errorPanel = (error: string) => (
     <p
       role="alert"
-      className="rounded-lg border border-[#333] bg-[#151515] p-5 text-sm text-[#B3B3B3]"
+      className="rounded-lg border border-[var(--console-line)] bg-[var(--console-raised)] p-5 text-sm text-[var(--console-muted)]"
     >
-      {error}
+      {t(error)}
       <button className="ml-4 underline" onClick={retry}>
-        重试
+        {t("重试")}
       </button>
       <Link href="/login/" className="ml-4 underline">
-        重新登录
+        {t("重新登录")}
       </Link>
     </p>
   );
-  const title = sections.find((s) => s.id === view)!.label;
+  const title = t(sections.find((s) => s.id === view)!.label);
   const auditSection = (
-    <section aria-label="全网分账审计" className="min-w-0">
+    <section aria-label={t("全网分账审计")} className="min-w-0">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold">
-            {view === "overview" ? "最新分账" : "订单分账记录"}
+            {view === "overview" ? t("最新分账") : t("订单分账记录")}
           </h2>
-          <p className="mt-1.5 text-xs text-[#909090]">
-            共 {audit?.total ?? "—"} 笔 · 原始入账与退款状态逐笔核对
+          <p className="mt-1.5 text-xs text-[var(--console-muted)]">
+            {t("共")} {audit?.total ?? "—"}{" "}
+            {t("笔 · 原始入账与退款状态逐笔核对")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 rounded-lg border border-[#303030] bg-[#161616] px-3">
+          <label className="flex items-center gap-2 rounded-lg border border-[var(--console-line)] bg-[var(--console-raised)] px-3">
             <Search size={16} className="text-[var(--console-muted)]" />
             <input
-              aria-label="搜索订单或出单人"
+              aria-label={t("搜索订单或出单人")}
               maxLength={80}
-              placeholder="订单号 / 出单人"
+              placeholder={t("订单号 / 出单人")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="h-10 w-44 bg-transparent text-sm outline-none"
@@ -270,13 +277,13 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
             onClick={download}
           >
             <Download size={15} />
-            {exporting ? "正在导出…" : "导出对账"}
+            {exporting ? t("正在导出…") : t("导出对账")}
           </button>
           {view === "overview" && (
             <button
               onClick={() => switchView("audit")}
-              aria-label="查看全部审计"
-              className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#303030]"
+              aria-label={t("查看全部审计")}
+              className="flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--console-line)]"
             >
               <ArrowUpRight size={18} />
             </button>
@@ -285,7 +292,26 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
       </div>
       {view === "audit" && (
         <div className="mb-4">
-          <DateFilter demo={demo} onChange={setBounds} />
+          <DateFilter
+            key={`${bounds.from ?? ""}/${bounds.to ?? ""}`}
+            bounds={bounds}
+            demo={demo}
+            onChange={(next) => {
+              if (next.from === bounds.from && next.to === bounds.to) return;
+              window.history.pushState(
+                null,
+                "",
+                writeConsoleLocation(new URL(window.location.href), {
+                  view,
+                  period,
+                  page: 1,
+                  q: search,
+                  bounds: next,
+                }),
+              );
+              setBounds(next);
+            }}
+          />
         </div>
       )}
       {auditError ? (
@@ -297,8 +323,8 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
           items={view === "overview" ? audit.items.slice(0, 4) : audit.items}
         />
       ) : (
-        <p className="rounded-lg border border-[#262626] py-14 text-center text-sm text-[var(--console-muted)]">
-          当前条件下暂无订单
+        <p className="rounded-lg border border-[var(--console-line)] py-14 text-center text-sm text-[var(--console-muted)]">
+          {t("当前条件下暂无订单")}
         </p>
       )}
       {view === "audit" && audit && audit.totalPages > 1 && (
@@ -308,7 +334,7 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
             onClick={() => setPage((p) => p - 1)}
             className="exchange-secondary"
           >
-            上一页
+            {t("上一页")}
           </button>
           <span className="font-mono text-[var(--console-muted)]">
             {page} / {audit.totalPages}
@@ -318,7 +344,7 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
             onClick={() => setPage((p) => p + 1)}
             className="exchange-secondary"
           >
-            下一页
+            {t("下一页")}
           </button>
         </div>
       )}
@@ -326,7 +352,7 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
   );
   return (
     <div className="console-app min-h-dvh bg-[var(--console-bg)] text-[var(--console-text)]">
-      <header className="console-topbar sticky top-0 z-30 border-b border-[#262626] bg-[var(--console-bg)]/90 backdrop-blur-md">
+      <header className="console-topbar sticky top-0 z-30 border-b border-[var(--console-line)] bg-[var(--console-bg)]/90 backdrop-blur-md">
         <div className="mx-auto flex min-h-16 max-w-[1680px] items-center justify-between gap-4 px-6 lg:px-10">
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-3 text-base font-semibold tracking-[-.03em]">
@@ -336,23 +362,24 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
                 <i />
                 <i />
               </span>
-              CONSOLE
+              {t("控制台")}
             </span>
-            <span className="hidden border-l border-[var(--console-line)] pl-4 text-xs text-[#949494] sm:block">
-              平台资金工作台
+            <span className="hidden border-l border-[var(--console-line)] pl-4 text-xs text-[var(--console-muted)] sm:block">
+              {t("平台资金工作台")}
             </span>
           </div>
-          <div className="flex items-center gap-5 text-xs text-[#AAA]">
+          <div className="flex items-center gap-5 text-xs text-[var(--console-muted)]">
+            <WorkspaceLanguageButton />
             <Link
               href="/admin/mobile/"
               className="flex min-h-10 items-center gap-1.5"
             >
               <Smartphone size={15} />
-              手机版
+              {t("手机版")}
             </Link>
             {demo ? (
-              <span className="rounded border border-[#3A3A3A] px-2 py-1 font-mono">
-                DEMO
+              <span className="rounded border border-[var(--console-line)] px-2 py-1 font-mono">
+                {t("演示数据")}
               </span>
             ) : (
               <button
@@ -361,17 +388,17 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
                 className="flex items-center gap-2"
               >
                 <LogOut size={14} />
-                {signingOut ? "退出中…" : "退出"}
+                {signingOut ? t("退出中…") : t("退出")}
               </button>
             )}
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#262626] text-xs font-semibold text-white">
-              老板
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--console-raised)] text-xs font-semibold text-[var(--console-text)]">
+              {t("老板")}
             </span>
           </div>
         </div>
       </header>
       <div className="console-content mx-auto max-w-[1680px] px-6 pb-10 lg:px-10">
-        <nav aria-label="老板工作区导航" className="console-nav">
+        <nav aria-label={t("老板工作区导航")} className="console-nav">
           {sections.map(({ id, label, Icon }) => (
             <button
               key={id}
@@ -381,14 +408,14 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
               className="exchange-tab flex items-center gap-2"
             >
               <Icon size={16} />
-              {label}
+              {t(label)}
             </button>
           ))}
         </nav>
         <div className="console-heading mb-7 mt-8 flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="console-breadcrumb text-xs text-[var(--console-dim)]">
-              管理中心 <span className="mx-2">/</span> {title}
+              {t("管理中心")} <span className="mx-2">/</span> {title}
             </p>
             <h1 className="mt-2 text-[28px] font-semibold tracking-tight">
               {title}
@@ -403,16 +430,16 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
             />
             {(view === "overview" || view === "network") && (
               <select
-                aria-label="统计周期"
+                aria-label={t("统计周期")}
                 value={period}
                 onChange={(e) => {
                   setPeriod(e.target.value as "all" | "month");
                   setBounds({});
                 }}
-                className="h-10 rounded-lg border border-[#333] bg-[#161616] px-3 text-sm"
+                className="h-10 rounded-lg border border-[var(--console-line)] bg-[var(--console-raised)] px-3 text-sm"
               >
-                <option value="all">全周期</option>
-                <option value="month">本月 · UTC</option>
+                <option value="all">{t("全周期")}</option>
+                <option value="month">{t("本月 · UTC")}</option>
               </select>
             )}
           </div>
@@ -421,9 +448,9 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
           <p
             role="status"
             aria-live="polite"
-            className="mb-5 rounded-lg border border-[#333] bg-[#181818] px-4 py-3 text-sm"
+            className="mb-5 rounded-lg border border-[var(--console-line)] bg-[var(--console-raised)] px-4 py-3 text-sm"
           >
-            {message}
+            {t(message)}
           </p>
         )}
         {view === "overview" && (
@@ -435,7 +462,7 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
                   className="exchange-primary"
                   onClick={() => switchView("treasury")}
                 >
-                  管理平台资金
+                  {t("管理平台资金")}
                   <ArrowUpRight size={16} />
                 </button>
               </div>
@@ -461,33 +488,34 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
             )}
             <details className="console-rules">
               <summary>
-                分润规则与统计口径 <span>30% 平台 · 70% 代理奖金池</span>
+                {t("分润规则与统计口径")}{" "}
+                <span>{t("30% 平台 · 70% 代理奖金池")}</span>
               </summary>{" "}
-              <section aria-label="分润规则" className="p-5">
+              <section aria-label={t("分润规则")} className="p-5">
                 <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-sm font-medium">分润规则</h2>
+                  <h2 className="text-sm font-medium">{t("分润规则")}</h2>
                   <div className="flex gap-3 text-xs">
                     <button
                       aria-pressed={twoLevel}
                       onClick={() => setTwoLevel(true)}
                       className={
                         twoLevel
-                          ? "text-white underline underline-offset-4"
+                          ? "text-[var(--console-text)] underline underline-offset-4"
                           : "text-[var(--console-dim)]"
                       }
                     >
-                      两级订单
+                      {t("两级订单")}
                     </button>
                     <button
                       aria-pressed={!twoLevel}
                       onClick={() => setTwoLevel(false)}
                       className={
                         !twoLevel
-                          ? "text-white underline underline-offset-4"
+                          ? "text-[var(--console-text)] underline underline-offset-4"
                           : "text-[var(--console-dim)]"
                       }
                     >
-                      直推订单
+                      {t("直推订单")}
                     </button>
                   </div>
                 </div>
@@ -506,24 +534,28 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
                 </div>
                 <div className="mt-4 flex flex-wrap justify-between gap-3 text-xs text-[var(--console-muted)]">
                   <span>
-                    平台留存{" "}
-                    <strong className="ml-1 font-mono text-white">30%</strong>
+                    {t("平台留存")}{" "}
+                    <strong className="ml-1 font-mono text-[var(--console-text)]">
+                      30%
+                    </strong>
                   </span>
                   <span>
-                    出单代理{" "}
-                    <strong className="ml-1 font-mono text-white">
+                    {t("出单代理")}{" "}
+                    <strong className="ml-1 font-mono text-[var(--console-text)]">
                       {twoLevel ? 49 : 70}%
                     </strong>
                   </span>
                   {twoLevel && (
                     <span>
-                      直属导师{" "}
-                      <strong className="ml-1 font-mono text-white">21%</strong>
+                      {t("直属导师")}{" "}
+                      <strong className="ml-1 font-mono text-[var(--console-text)]">
+                        21%
+                      </strong>
                     </span>
                   )}
                 </div>
                 <p className="mt-4 text-[11px] text-[var(--console-dim)]">
-                  按订单利润分配，尾差按结算规则处理。
+                  {t("按订单利润分配，尾差按结算规则处理。")}
                 </p>
               </section>
             </details>
@@ -550,12 +582,12 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
             />
           </div>
         )}
-        <footer className="mt-10 flex flex-wrap justify-between gap-3 border-t border-[#222] pt-5 text-[11px] text-[#707070]">
-          <span>CONSOLE / 二级分润 · 平台统一结算</span>
+        <footer className="mt-10 flex flex-wrap justify-between gap-3 border-t border-[var(--console-line)] pt-5 text-[11px] text-[var(--console-muted)]">
+          <span>{t("CONSOLE / 二级分润 · 平台统一结算")}</span>
           <span>
             {demo
-              ? "演示快照 2026-10-03 · 虚构数据"
-              : "财务时间 UTC · 页面可见时每分钟更新"}
+              ? t("演示快照 2026-10-03 · 虚构数据")
+              : t("财务时间 UTC · 页面可见时每分钟更新")}
           </span>
         </footer>
       </div>

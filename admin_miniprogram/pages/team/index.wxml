@@ -1,1 +1,36 @@
-<view class="page"><view class="eyebrow">NETWORK INTELLIGENCE</view><view class="title">团队网络</view><view class="muted">本月平台贡献排序 · UTC</view><view wx:for="{{items}}" wx:key="id" class="card"><view bindtap="toggle" data-id="{{item.id}}"><view class="section-head"><view class="strong">{{item.displayName}}</view><view class="gain">{{open === item.id ? '收起' : '展开'}} ↓</view></view><view class="menu">团队 GMV <text class="mono">¥{{item.teamGmv}}</text></view><view class="menu">平台贡献 <text class="mono gain">¥{{item.teamPlatformContribution}}</text></view><view class="muted">直属 {{item.teamSize}} 人 · 钱包 ¥{{item.balance}}</view></view><view wx:if="{{open === item.id}}" class="children"><view wx:for="{{children}}" wx:for-item="child" wx:key="id" class="activity"><view class="activity-main"><view class="strong">{{child.displayName}}</view><view class="muted small">{{child.ownOrderCount}} 笔 · ¥{{child.ownGmv}}</view></view><view class="gain mono">导师 ¥{{child.mentorPaidUp}}</view></view><view wx:if="{{childError}}" class="error" bindtap="children">{{childError}} · 重试</view><button wx:if="{{childPage < childTotalPages}}" class="secondary spaced" loading="{{childLoading}}" bindtap="children">加载二级成员</button></view></view><view wx:if="{{error}}" class="error" bindtap="load">{{error}} · 重试</view><button wx:if="{{page < totalPages}}" class="secondary spaced" loading="{{loading}}" bindtap="load">加载更多一级代理</button></view>
+<view class="page">
+  <view class="locale-row">
+    <button class="locale-toggle" bindtap="toggleLanguage">{{copy.languageButton}}</button>
+  </view>
+  <view wx:if="{{updatedAt}}" class="muted small">{{copy['更新于']}} {{updatedAt}}</view>
+  <view class="title">{{copy['团队网络']}}</view>
+  <view class="muted">{{copy['本月平台贡献排序 · UTC']}}</view>
+  <view wx:for="{{items}}" wx:key="id" class="card">
+    <view bindtap="toggle" data-id="{{item.id}}">
+      <view class="section-head">
+        <view class="strong">{{item.displayName === '未命名代理' ? copy['未命名代理'] : item.displayName}}</view>
+        <view class="gain">{{open === item.id ? copy['收起'] : copy['展开']}} ↓</view>
+      </view>
+      <view class="menu">{{copy['团队 GMV']}} <text class="mono">¥{{item.teamGmv}}</text></view>
+      <view class="menu">{{copy['平台贡献']}} <text class="mono gain">¥{{item.teamPlatformContribution}}</text></view>
+      <view class="muted">{{copy['直属']}} {{item.teamSize}} {{copy['人']}}</view>
+      <view wx:if="{{item.walletAvailable === false}}" class="muted small">{{copy['钱包未建立']}}</view>
+      <view wx:else class="muted small">{{copy['钱包可用余额']}} <text class="mono">¥{{item.balance}}</text></view>
+    </view>
+    <view wx:if="{{open === item.id}}" class="children">
+      <view wx:for="{{children}}" wx:for-item="child" wx:key="id" class="activity">
+        <view class="activity-main">
+          <view class="strong">{{child.displayName === '未命名代理' ? copy['未命名代理'] : child.displayName}}</view>
+          <view class="muted small">{{child.ownOrderCount}} {{copy['笔 · ¥']}}{{child.ownGmv}}</view>
+          <view wx:if="{{child.walletAvailable === false}}" class="muted small">{{copy['钱包未建立']}}</view>
+          <view wx:else class="muted small">{{copy['钱包可用余额']}} <text class="mono">¥{{child.balance}}</text></view>
+        </view>
+        <view class="gain mono">{{copy['导师 ¥']}}{{child.mentorPaidUp}}</view>
+      </view>
+      <view wx:if="{{childError}}" class="error" bindtap="children">{{childError}} {{copy['· 重试']}}</view>
+      <button wx:if="{{childPage < childTotalPages}}" class="secondary spaced" loading="{{childLoading}}" bindtap="children">{{copy['加载二级成员']}}</button>
+    </view>
+  </view>
+  <view wx:if="{{error}}" class="error" bindtap="refresh">{{error}} {{copy['· 重试']}}</view>
+  <button wx:if="{{page < totalPages}}" class="secondary spaced" loading="{{loading}}" bindtap="load">{{copy['加载更多一级代理']}}</button>
+</view>

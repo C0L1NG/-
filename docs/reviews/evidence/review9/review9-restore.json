@@ -1,0 +1,12 @@
+{
+  "source": "synthetic test data only",
+  "ordersRestored": 5,
+  "platformEarned": "120.00",
+  "refundsRestored": 1,
+  "withdrawalActionsRestored": 2,
+  "agentFrozenBalance": "5.00",
+  "schemaObjectsMatch": true,
+  "reconciliationDifferences": 0,
+  "migrationRevision": "20261029_hardening",
+  "backupSha256": "1b6df8844c0b475275f05f229241f96efa00589387b22495141e6d2858eb0b8a"
+}

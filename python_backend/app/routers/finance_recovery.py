@@ -19,7 +19,7 @@ from ..schemas import (
     OperationsSummary,
     PaymentInboxPage,
 )
-from ..security import current_admin_id
+from ..security import Identity, current_admin_id, current_admin_identity
 
 router = APIRouter(tags=["financial lifecycle"])
 
@@ -84,7 +84,7 @@ async def operations_summary(
         ).all()
     )
     unverified = await session.scalar(
-        select(func.count()).select_from(PayoutAccount).where(PayoutAccount.verified.is_(False))
+        select(func.count()).select_from(PayoutAccount).where(PayoutAccount.status == "pending")
     )
     return {
         "pendingWithdrawals": withdrawal_counts.get("pending", 0),
@@ -101,6 +101,6 @@ async def operations_summary(
     response_model_exclude_unset=True,
 )
 async def retry_payment_event(
-    event_id: uuid.UUID, request: Request, _admin: uuid.UUID = Depends(current_admin_id)
+    event_id: uuid.UUID, request: Request, _admin: Identity = Depends(current_admin_identity)
 ):
-    return await process_payment_inbox(event_id, request.app.state.session_factory)
+    return await process_payment_inbox(event_id, request.app.state.session_factory, identity=_admin)

@@ -1,1 +1,30 @@
-<view class="page"><view class="title">收款与提现</view><view class="card"><view class="muted">可用 ¥{{hidden ? '••••' : (wallet.balance || '—')}} · 冻结 ¥{{hidden ? '••••' : (wallet.frozenBalance || '—')}}</view><view wx:if="{{wallet.debtBalance !== '0.00'}}" class="gain spaced">退款待追偿 ¥{{hidden ? '••••' : (wallet.debtBalance || '—')}}</view><button class="secondary spaced" bindtap="bindWechat">关联本人微信零钱</button><picker disabled="{{recovering}}" range="{{accounts}}" range-key="label" bindchange="selectAccount"><view class="pill spaced">选择已关联的收款账户 ▾</view></picker><input class="input spaced mono" disabled="{{recovering}}" type="digit" value="{{amount}}" bindinput="onAmount" placeholder="提现金额，最多两位小数"/><button class="button spaced" loading="{{busy}}" disabled="{{busy || (!recovering && (!accountId || !wallet || wallet.debtBalance !== '0.00'))}}" bindtap="submit">{{recovering ? '核对上次申请结果' : '提交提现申请'}}</button><view class="muted small spaced">申请后冻结余额，审核付款后记录真实流水。渠道未付款前不视为到账。</view></view><view wx:if="{{error}}" class="error">{{error}}</view><view class="strong spaced">提现记录</view><view class="card activity" wx:for="{{items}}" wx:key="id"><view class="activity-main"><view class="mono gain">¥{{hidden ? '••••' : (item.amount)}}</view><view class="muted small">{{item.createdAt}}</view></view><view class="pill">{{item.status}}</view></view><view class="tabs"><button class="secondary" disabled="{{page === 1}}" bindtap="previous">上一页</button><button class="secondary" disabled="{{page*20 >= total}}" bindtap="next">下一页</button></view></view>
+<view class="page">
+  <view class="locale-row"><button class="locale-toggle" bindtap="toggleLanguage">{{copy.languageButton}}</button></view>
+<view class="title">{{copy['收款与提现']}}</view><view class="card"><view class="muted">{{copy['可用 ¥']}}{{hidden ? '••••' : (wallet.balance || '—')}} {{copy['· 冻结 ¥']}}{{hidden ? '••••' : (wallet.frozenBalance || '—')}}</view><view wx:if="{{wallet && wallet.debtBalance !== '0.00'}}" class="gain spaced">{{copy['退款待追偿 ¥']}}{{hidden ? '••••' : (wallet.debtBalance || '—')}}</view><button class="secondary spaced" bindtap="bindWechat">{{copy['关联本人微信零钱']}}</button><picker disabled="{{recovering}}" range="{{accounts}}" range-key="label" bindchange="selectAccount"><view class="pill spaced">{{accountLabel || copy['选择已关联的收款账户 ▾']}}</view></picker><input class="input spaced mono" disabled="{{recovering}}" type="digit" value="{{amount}}" bindinput="onAmount" placeholder="{{copy['提现金额，最多两位小数']}}"/><button class="button spaced" loading="{{busy}}" disabled="{{busy || conflict || storageFailed || (!recovering && (!accountId || !wallet || wallet.debtBalance !== '0.00'))}}" bindtap="submit">{{recovering ? copy['核对上次申请结果'] : copy['提交提现申请']}}</button><view class="muted small spaced">{{copy['申请后冻结余额，审核付款后记录真实流水。渠道未付款前不视为到账。']}}</view></view><view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{storageFailed}}" class="secondary" bindtap="onShow">{{copy['重试']}}</button></view><view class="strong spaced">{{copy['提现记录']}}</view><view class="card activity" wx:for="{{items}}" wx:key="id"><view class="activity-main"><view class="mono gain">¥{{hidden ? '••••' : (item.amount)}}</view><view class="muted small">{{item.createdAt}}</view></view><view class="pill">{{status[item.status] || item.status}}</view></view><view class="tabs"><button class="secondary" disabled="{{loading || page === 1}}" bindtap="previous">{{copy['上一页']}}</button><button class="secondary" disabled="{{loading || page*20 >= total}}" bindtap="next">{{copy['下一页']}}</button></view>
+<button wx:if="{{bankHistoryFailed}}" class="secondary spaced" bindtap="loadBankDecisions">{{copy['收款核验记录暂不可用，重试']}}</button>
+<view wx:if="{{rejectedAccounts.length}}" class="card">
+  <view class="strong">{{copy['收款核验记录']}}</view>
+  <view wx:for="{{rejectedAccounts}}" wx:key="id" class="spaced">
+    <view>{{copy['已驳回']}} · <text class="mono">••••{{item.accountHint}}</text></view>
+    <view wx:if="{{item.reason}}">{{item.reason === '其他账户已核验生效，请重新提交变更' ? copy[item.reason] : item.reason}}</view>
+    <view class="muted small">{{item.decidedAt || copy['决定时间未知']}}</view>
+  </view>
+  <block wx:if="{{canResubmitBank}}">
+    <view class="muted small spaced">{{copy['输入付款服务提供的新保管凭据。']}}</view>
+    <input class="input spaced mono" value="{{bankReference}}" bindinput="inputBankReference" maxlength="106" placeholder="vault_…" />
+    <button class="secondary spaced" loading="{{bankPending}}" disabled="{{bankPending}}" bindtap="resubmitBank">{{copy['重新提交核验']}}</button>
+    <view wx:if="{{bankMessage}}" class="muted small">{{copy[bankMessage]}}</view>
+  </block>
+</view>
+<view wx:if="{{recovered}}" class="card">
+  <view class="strong">{{conflict ? copy['申请内容冲突'] : copy['申请结果']}}</view>
+  <view wx:if="{{conflict}}" class="muted">{{copy['下方是已存在的申请。本地草稿已保留，请核对金额和收款账户。']}}</view>
+  <view class="menu">{{copy['申请编号']}} <text class="mono">{{recovered.id}}</text></view>
+  <view class="menu">{{copy['状态']}} <text>{{status[recovered.status] || recovered.status}}</text></view>
+  <view class="menu">{{copy['金额']}} <text class="mono">¥{{hidden ? '••••' : recovered.amount}}</text></view>
+  <view wx:if="{{conflict}}" class="menu">{{copy['草稿收款账户']}} <text>{{draftAccountHint}}</text></view>
+  <view wx:if="{{conflict}}" class="menu">{{copy['实际收款账户']}} <text>{{actualAccountHint}}</text></view>
+  <button wx:if="{{conflict}}" class="secondary" bindtap="resolveConflict">{{copy['清除草稿']}}</button>
+  <view wx:if="{{recovered.rejectionReason}}" class="muted">{{recovered.rejectionReason}}</view>
+</view>
+</view>

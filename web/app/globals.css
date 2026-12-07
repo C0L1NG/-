@@ -9,7 +9,7 @@
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 html {
@@ -19,7 +19,7 @@ html {
 body {
   margin: 0;
   background: var(--console-bg);
-  color: #f5f5f5;
+  color: var(--console-text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
@@ -90,14 +90,14 @@ button:disabled {
 }
 .exchange-tab {
   padding: 15px 0;
-  color: #8f8f8f;
+  color: var(--console-muted);
   border-bottom: 2px solid transparent;
   font-size: 14px;
   white-space: nowrap;
 }
 .exchange-tab[aria-current="page"] {
-  color: #f5f5f5;
-  border-bottom-color: #f5f5f5;
+  color: var(--console-text);
+  border-bottom-color: var(--console-text);
   font-weight: 600;
 }
 .financial-number {

@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 import jwt
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .db import begin_read_snapshot, get_session
@@ -172,3 +173,22 @@ def verify_password(password: str, encoded: str | None) -> bool:
         return hmac.compare_digest(actual, base64.urlsafe_b64decode(expected))
     except (ValueError, TypeError):
         return False
+
+
+async def verify_write_identity(session, identity: Identity, other_users=()):
+    """Hold identity validity until commit, with a stable order for multi-user locks."""
+    users = (
+        await session.scalars(
+            select(User)
+            .where(User.id.in_({identity.user_id, *other_users}))
+            .order_by(User.id)
+            # NO KEY UPDATE blocks revocation but permits wallet/log FK key-share checks.
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    user = next((item for item in users if item.id == identity.user_id), None)
+    if user is None or not user.is_active or user.token_version != identity.token_version:
+        raise APIError(401, "SESSION_REVOKED")
+    if user.role != identity.role:
+        raise APIError(403, "FORBIDDEN")

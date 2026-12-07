@@ -1,0 +1,14 @@
+{
+  "environment": "synthetic disposable PostgreSQL, local machine; not production capacity",
+  "orders": 1000,
+  "concurrency": 16,
+  "settlementSeconds": 5.071,
+  "ordersPerSecond": 197.21,
+  "settlementP95Ms": 139.17,
+  "reconciliationMs": 48.2,
+  "discrepancies": 0,
+  "networkQueryMs": 15.14,
+  "rootTeams": 1,
+  "exportMs": 28.52,
+  "exportBytes": 180618
+}

@@ -19,6 +19,7 @@ ALLOWED_QUERY: dict[str, set[str]] = {
     "/api/admin/overview": {"period"},
     "/api/admin/team-tree": {"period"},
     "/api/admin/team-network": {"period", "parentId", "page", "pageSize", "q"},
+    "/api/admin/team-network/details": {"period", "parentId", "page", "pageSize", "q"},
     "/api/admin/commission-export": {"period", "q", "from", "to"},
     "/api/admin/commission-audit": {"page", "pageSize", "period", "q", "from", "to"},
     "/api/auth/wechat/login": set(),

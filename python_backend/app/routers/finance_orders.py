@@ -3,15 +3,10 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import select
 
 from ..commission import process_order_commission
+from ..domains.orders.service import CreateOrder, create_order_record
 from ..errors import APIError
-from ..models import (
-    Order,
-    User,
-    UserRole,
-)
 from ..payments import (
     PaymentNotice,
     accept_payment_notice,
@@ -21,7 +16,7 @@ from ..schemas import (
     CommissionResult,
     OrderCreated,
 )
-from ..security import current_admin_id
+from ..security import Identity, current_admin_identity
 
 router = APIRouter(tags=["financial lifecycle"])
 
@@ -37,44 +32,15 @@ class OrderBody(BaseModel):
 
 @router.post("/api/admin/orders", status_code=201, response_model=OrderCreated)
 async def create_order(
-    body: OrderBody, request: Request, _admin: uuid.UUID = Depends(current_admin_id)
+    body: OrderBody, request: Request, _admin: Identity = Depends(current_admin_identity)
 ):
-    if body.profitAmount > body.totalAmount:
-        raise APIError(400, "PROFIT_EXCEEDS_TOTAL")
-    async with request.app.state.session_factory() as session:
-        async with session.begin():
-            # Lock against concurrent bind; the database trigger creates the snapshot.
-            user = await session.scalar(
-                select(User)
-                .where(
-                    User.id == body.promoterId,
-                    User.role == UserRole.AGENT,
-                    User.is_active.is_(True),
-                )
-                .with_for_update(read=True)
-            )
-            if not user:
-                raise APIError(404, "AGENT_NOT_FOUND")
-            prior = await session.scalar(select(Order).where(Order.order_no == body.orderNo))
-            if prior:
-                if (
-                    prior.customer_id,
-                    prior.promoter_id,
-                    prior.total_amount,
-                    prior.profit_amount,
-                ) != (body.customerId, body.promoterId, body.totalAmount, body.profitAmount):
-                    raise APIError(409, "ORDER_NUMBER_CONFLICT")
-                return {"orderId": str(prior.id), "status": prior.payment_status.value}
-            order = Order(
-                order_no=body.orderNo,
-                customer_id=body.customerId,
-                promoter_id=body.promoterId,
-                total_amount=body.totalAmount,
-                profit_amount=body.profitAmount,
-            )
-            session.add(order)
-            await session.flush()
-            return {"orderId": str(order.id), "status": order.payment_status.value}
+    return await create_order_record(
+        CreateOrder(
+            body.orderNo, body.customerId, body.promoterId, body.totalAmount, body.profitAmount
+        ),
+        _admin,
+        request.app.state.session_factory,
+    )
 
 
 @router.post(
@@ -109,9 +75,11 @@ async def payment_webhook(
     response_model_exclude_unset=True,
 )
 async def retry_settlement(
-    order_id: uuid.UUID, request: Request, _admin: uuid.UUID = Depends(current_admin_id)
+    order_id: uuid.UUID, request: Request, _admin: Identity = Depends(current_admin_identity)
 ):
     try:
-        return await process_order_commission(str(order_id), request.app.state.session_factory)
+        return await process_order_commission(
+            str(order_id), request.app.state.session_factory, identity=_admin
+        )
     except ValueError as exc:
         raise APIError(409, "ORDER_CANNOT_SETTLE", str(exc)) from exc

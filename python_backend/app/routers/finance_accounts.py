@@ -10,12 +10,20 @@ from ..models import (
     PayoutAccount,
 )
 from ..payout_accounts import decide_payout_account, save_payout_account
+from ..presentation import iso_utc
 from ..schemas import (
     PayoutAccountData,
+    PayoutAccountDecisions,
     PayoutAccountPage,
     PendingAccountPage,
 )
-from ..security import current_admin_id, current_agent_id
+from ..security import (
+    Identity,
+    current_admin_id,
+    current_admin_identity,
+    current_agent_id,
+    current_agent_identity,
+)
 
 router = APIRouter(tags=["financial lifecycle"])
 
@@ -37,72 +45,99 @@ def account_json(account: PayoutAccount) -> dict:
     }
 
 
-async def save_account(body: AccountBody, owner: uuid.UUID, request: Request):
+async def save_account(body: AccountBody, owner: Identity, request: Request):
     return account_json(
         await save_payout_account(
-            owner, body.provider, body.vaultReference, body.label, request.app.state.session_factory
+            owner.user_id,
+            body.provider,
+            body.vaultReference,
+            body.label,
+            request.app.state.session_factory,
+            identity=owner,
         )
     )
 
 
 @router.post("/api/agent/payout-accounts", response_model=PayoutAccountData)
 async def agent_account(
-    body: AccountBody, request: Request, owner: uuid.UUID = Depends(current_agent_id)
+    body: AccountBody, request: Request, owner: Identity = Depends(current_agent_identity)
 ):
     return await save_account(body, owner, request)
 
 
 @router.post("/api/admin/payout-accounts", response_model=PayoutAccountData)
 async def admin_account(
-    body: AccountBody, request: Request, owner: uuid.UUID = Depends(current_admin_id)
+    body: AccountBody, request: Request, owner: Identity = Depends(current_admin_identity)
 ):
     return await save_account(body, owner, request)
 
 
-@router.get("/api/agent/payout-accounts", response_model=PayoutAccountPage)
-async def agent_accounts(
-    owner: uuid.UUID = Depends(current_agent_id), session=Depends(get_session)
-):
+async def list_accounts(session, owner):
+    accounts = await session.scalars(
+        select(PayoutAccount)
+        .where(PayoutAccount.user_id == owner, PayoutAccount.status.in_(["active", "pending"]))
+        .order_by(PayoutAccount.created_at, PayoutAccount.id)
+    )
+    return {"items": [account_json(item) for item in accounts]}
+
+
+async def rejected_accounts(session, owner):
+    rejected = await session.scalars(
+        select(PayoutAccount)
+        .where(PayoutAccount.user_id == owner, PayoutAccount.status == "rejected")
+        .order_by(
+            func.coalesce(PayoutAccount.decided_at, PayoutAccount.created_at).desc(),
+            PayoutAccount.id,
+        )
+        .limit(20)
+    )
     return {
         "items": [
-            account_json(item)
-            for item in (
-                await session.scalars(
-                    select(PayoutAccount)
-                    .where(
-                        PayoutAccount.user_id == owner,
-                        PayoutAccount.status.in_(["active", "pending"]),
-                    )
-                    .order_by(PayoutAccount.created_at)
-                )
-            ).all()
+            {
+                "id": str(item.id),
+                "provider": item.provider,
+                "accountHint": item.account_reference[-4:],
+                "reason": item.rejection_reason,
+                "decidedAt": iso_utc(item.decided_at) if item.decided_at else None,
+                "createdAt": iso_utc(item.created_at),
+            }
+            for item in rejected
         ]
     }
+
+
+@router.get("/api/agent/payout-accounts", response_model=PayoutAccountPage)
+async def agent_accounts(
+    owner: uuid.UUID = Depends(current_agent_id),
+    session=Depends(get_session),
+):
+    return await list_accounts(session, owner)
 
 
 @router.get("/api/admin/payout-accounts", response_model=PayoutAccountPage)
 async def admin_accounts(
+    owner: uuid.UUID = Depends(current_admin_id),
+    session=Depends(get_session),
+):
+    return await list_accounts(session, owner)
+
+
+@router.get("/api/agent/payout-accounts/decisions", response_model=PayoutAccountDecisions)
+async def agent_account_decisions(
+    owner: uuid.UUID = Depends(current_agent_id), session=Depends(get_session)
+):
+    return await rejected_accounts(session, owner)
+
+
+@router.get("/api/admin/payout-accounts/decisions", response_model=PayoutAccountDecisions)
+async def admin_account_decisions(
     owner: uuid.UUID = Depends(current_admin_id), session=Depends(get_session)
 ):
-    return {
-        "items": [
-            account_json(item)
-            for item in (
-                await session.scalars(
-                    select(PayoutAccount)
-                    .where(
-                        PayoutAccount.user_id == owner,
-                        PayoutAccount.status.in_(["active", "pending"]),
-                    )
-                    .order_by(PayoutAccount.created_at)
-                )
-            ).all()
-        ]
-    }
+    return await rejected_accounts(session, owner)
 
 
 class VerificationBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     verificationReference: str = Field(min_length=8, max_length=128)
 
 
@@ -111,17 +146,21 @@ async def verify_account(
     account_id: uuid.UUID,
     body: VerificationBody,
     request: Request,
-    admin: uuid.UUID = Depends(current_admin_id),
+    admin: Identity = Depends(current_admin_identity),
 ):
     return account_json(
         await decide_payout_account(
-            account_id, admin, body.verificationReference, request.app.state.session_factory
+            account_id,
+            admin.user_id,
+            body.verificationReference,
+            request.app.state.session_factory,
+            identity=admin,
         )
     )
 
 
 class AccountRejectionBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     reason: str = Field(min_length=1, max_length=256)
 
 
@@ -130,11 +169,16 @@ async def reject_account(
     account_id: uuid.UUID,
     body: AccountRejectionBody,
     request: Request,
-    admin: uuid.UUID = Depends(current_admin_id),
+    admin: Identity = Depends(current_admin_identity),
 ):
     return account_json(
         await decide_payout_account(
-            account_id, admin, None, request.app.state.session_factory, rejection=body.reason
+            account_id,
+            admin.user_id,
+            None,
+            request.app.state.session_factory,
+            rejection=body.reason,
+            identity=admin,
         )
     )
 
@@ -143,7 +187,7 @@ async def reject_account(
 async def pending_accounts(
     page: int = Query(1, ge=1, le=10_000),
     pageSize: int = Query(20, ge=1, le=100),
-    _admin: uuid.UUID = Depends(current_admin_id),
+    _admin: Identity = Depends(current_admin_identity),
     session=Depends(get_session),
 ):
     condition = PayoutAccount.status == "pending"

@@ -5,6 +5,7 @@ from sqlalchemy import func, or_, select, text
 
 from .errors import APIError
 from .models import Order, PayoutAccount, Withdrawal, WithdrawalAction
+from .security import verify_write_identity
 from .wallets import lock_account, move_account
 
 
@@ -27,9 +28,13 @@ async def request_withdrawal(
     account_id: uuid.UUID,
     idempotency_key: str,
     session_factory,
+    *,
+    identity=None,
 ) -> Withdrawal:
     async with session_factory() as session:
         async with session.begin():
+            if identity is not None:
+                await verify_write_identity(session, identity)
             await session.execute(
                 text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
                 {"key": f"withdrawal:{owner}:{idempotency_key}"},
@@ -86,9 +91,15 @@ async def review_withdrawal(
     reason: str | None = None,
     failure_reference: str | None = None,
     expected_version: int | None = None,
+    identity=None,
 ) -> Withdrawal:
+    reference = reference.strip() if reference is not None else None
+    reason = reason.strip() if reason is not None else None
+    failure_reference = failure_reference.strip() if failure_reference is not None else None
     async with session_factory() as session:
         async with session.begin():
+            if identity is not None:
+                await verify_write_identity(session, identity)
             item = (
                 await session.scalars(
                     select(Withdrawal).where(Withdrawal.id == withdrawal_id).with_for_update()
@@ -102,6 +113,13 @@ async def review_withdrawal(
             failure = failure_reference or (
                 reference if action == "reject" and item.claimed_by else None
             )
+            if action == "confirm" and not (reference and 8 <= len(reference) <= 128):
+                raise APIError(409, "VERIFIED_TRANSFER_REFERENCE_REQUIRED")
+            if action == "reject":
+                if item.claimed_by and not (failure and 8 <= len(failure) <= 128):
+                    raise APIError(409, "TRANSFER_FAILURE_REFERENCE_REQUIRED")
+                if not rejection_reason or len(rejection_reason) > 256:
+                    raise APIError(400, "REJECTION_REASON_REQUIRED")
             if item.status == target:
                 if (item.claimed_by or item.reviewed_by) != admin_id:
                     raise APIError(409, "WITHDRAWAL_CLAIMED_BY_ANOTHER_ADMIN")
@@ -129,15 +147,11 @@ async def review_withdrawal(
                 if account.frozen_balance < item.amount:
                     raise APIError(409, "ACCOUNT_RECONCILIATION_REQUIRED")
                 item.claimed_by = admin_id
-            if action == "confirm" and (item.status != "processing" or not reference):
+            if action == "confirm" and item.status != "processing":
                 raise APIError(409, "VERIFIED_TRANSFER_REFERENCE_REQUIRED")
             if action == "reject":
                 if item.status not in {"pending", "processing"}:
                     raise APIError(409, "INVALID_WITHDRAWAL_STATE")
-                if item.status == "processing" and not failure:
-                    raise APIError(409, "TRANSFER_FAILURE_REFERENCE_REQUIRED")
-                if not rejection_reason:
-                    raise APIError(400, "REJECTION_REASON_REQUIRED")
             if action != "start":
                 # A refund during processing cannot erase a real channel payment.
                 # Record the known channel outcome; debt remains visible for recovery.

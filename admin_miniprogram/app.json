@@ -8,15 +8,15 @@
   ],
   "window": {
     "navigationBarTitleText": "平台主管",
-    "navigationBarBackgroundColor": "#11150f",
-    "navigationBarTextStyle": "white",
-    "backgroundColor": "#11150f"
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#ffffff"
   },
   "tabBar": {
-    "color": "#a6aca0",
-    "selectedColor": "#a6e477",
-    "backgroundColor": "#11150f",
-    "borderStyle": "black",
+    "color": "#666666",
+    "selectedColor": "#171717",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
     "list": [
       {
         "pagePath": "pages/dashboard/index",

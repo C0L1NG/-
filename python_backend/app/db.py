@@ -62,3 +62,8 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 async def begin_read_snapshot(session: AsyncSession):
     if not session.in_transaction():
         await session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
+
+
+async def posting_time(session: AsyncSession):
+    """Use the database clock after the order lock has been acquired."""
+    return await session.scalar(text("SELECT clock_timestamp()"))

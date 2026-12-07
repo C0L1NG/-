@@ -1,7 +1,9 @@
 "use client";
 
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { ArrowDown, CalendarDays } from "lucide-react";
 import { useEffect, useState } from "react";
+import { loadVisiblePages } from "@/lib/loaded-pages";
 import { agentGet } from "@/lib/api";
 import { dateIncludes, type DateBounds } from "@/lib/date-range";
 import { displayAmount, sumMoney } from "@/lib/money";
@@ -37,11 +39,12 @@ function demoPage(
     pageSize: PAGE_SIZE,
     total: filtered.length,
     totalPages: Math.ceil(filtered.length / PAGE_SIZE),
-    items: filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    items: filtered.slice(0, page * PAGE_SIZE),
   };
 }
 
 export function AgentLedger() {
+  const { t } = useWorkspaceLanguage();
   const { demo, hidden, demoData, revision, refresh, updatedAt } = useAgent();
   const [bounds, setBounds] = useState<DateBounds>({});
   const [net, setNet] = useState<string | null>(null);
@@ -74,15 +77,7 @@ export function AgentLedger() {
             .map((item) => item.commissionAmount),
         ),
       );
-      setItems((old) =>
-        page === 1
-          ? result.items
-          : Array.from(
-              new Map(
-                [...old, ...result.items].map((item) => [item.id, item]),
-              ).values(),
-            ),
-      );
+      setItems(result.items);
       setTotalPages(result.totalPages);
       setTotal(result.total);
       return;
@@ -102,7 +97,14 @@ export function AgentLedger() {
     summaryParams.delete("page");
     summaryParams.delete("pageSize");
     Promise.all([
-      agentGet<LedgerPage>("/api/agent/activity?" + params, controller.signal),
+      loadVisiblePages<LedgerItem, LedgerPage>(page, (number) => {
+        const query = new URLSearchParams(params);
+        query.set("page", String(number));
+        return agentGet<LedgerPage>(
+          "/api/agent/activity?" + query,
+          controller.signal,
+        );
+      }),
       agentGet<AgentActivitySummary>(
         "/api/agent/activity-summary?" + summaryParams,
         controller.signal,
@@ -112,17 +114,11 @@ export function AgentLedger() {
         if (controller.signal.aborted) return;
         setNet(summary.netEarnings);
         setAt(new Date().toISOString());
-        setItems((old) =>
-          page === 1
-            ? result.items
-            : Array.from(
-                new Map(
-                  [...old, ...result.items].map((item) => [item.id, item]),
-                ).values(),
-              ),
-        );
+        setItems(result.items);
         setSelected((old) =>
-          old ? (result.items.find((item) => item.id === old.id) ?? old) : null,
+          old
+            ? (result.items.find((item) => item.id === old.id) ?? null)
+            : null,
         );
         setTotalPages(result.totalPages);
         setTotal(result.total);
@@ -161,9 +157,8 @@ export function AgentLedger() {
   return (
     <>
       <PageHeading
-        eyebrow="Money in motion / 03"
-        title="分润明细"
-        subtitle="订单利润、分润比例与实际入账，逐笔可查。"
+        title={t("分润明细")}
+        subtitle={t("订单利润、分润比例与实际入账，逐笔可查。")}
       />
       <RefreshStatus
         demo={demo}
@@ -187,15 +182,15 @@ export function AgentLedger() {
         className={panel + " mb-5 flex items-center justify-between gap-3 p-4"}
       >
         <span className="text-sm text-[var(--agent-muted)]">
-          所选范围净入账
+          {t("所选范围净入账")}
         </span>
         <strong className="font-mono text-lg text-[var(--agent-accent-text)]">
-          {loading ? "读取中…" : displayAmount(net, hidden)}
+          {loading ? t("读取中…") : displayAmount(net, hidden)}
         </strong>
       </div>
       <div
         role="group"
-        aria-label="筛选分润来源"
+        aria-label={t("筛选分润来源")}
         className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-2 [scrollbar-width:none]"
       >
         {filters.map(({ value, label }) => (
@@ -211,17 +206,17 @@ export function AgentLedger() {
                 : "border border-[var(--agent-line)] bg-[var(--agent-surface)] text-[var(--agent-muted)]")
             }
           >
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
       <div className="mb-5 mt-5 flex items-center justify-between">
         <span className="text-[11px] text-[var(--agent-muted)]">
-          {total} 笔分润记录
+          {total} {t("笔分润记录")}
         </span>
         <span className="flex items-center gap-1.5 text-[10px] text-[var(--agent-muted)]">
           <CalendarDays size={13} />
-          按结算时间排序
+          {t("按结算时间排序")}
         </span>
       </div>
       <div className="space-y-2.5">
@@ -230,12 +225,12 @@ export function AgentLedger() {
             role="alert"
             className="rounded-xl bg-white/5 p-5 text-sm text-[#929292]"
           >
-            {error}
+            {t(error)}
             <button
               className="ml-3 text-[var(--agent-accent-text)]"
               onClick={refresh}
             >
-              重试
+              {t("重试")}
             </button>
           </div>
         ) : loading && items.length === 0 ? (
@@ -273,7 +268,7 @@ export function AgentLedger() {
               " px-5 py-12 text-center text-[12px] text-[var(--agent-muted)]"
             }
           >
-            当前筛选下没有记录。
+            {t("当前筛选下没有记录。")}
           </p>
         )}
       </div>
@@ -284,12 +279,12 @@ export function AgentLedger() {
           onClick={() => setPage((value) => value + 1)}
           className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full border border-[var(--agent-line)] bg-[var(--agent-surface)] text-[12px] font-bold text-[var(--agent-text)] disabled:opacity-50"
         >
-          {loading ? "正在加载…" : "加载更早记录"}
+          {loading ? t("正在加载…") : t("加载更早记录")}
           <ArrowDown size={15} />
         </button>
       )}
       <p className="mt-7 text-center text-[10px] text-[var(--agent-muted)]">
-        金额以平台结算流水为准 · 时间以 UTC 显示
+        {t("金额以平台结算流水为准 · 时间以 UTC 显示")}
       </p>
       {selected && (
         <LedgerDetail

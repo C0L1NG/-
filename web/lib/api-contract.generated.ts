@@ -190,6 +190,41 @@ export type AuditPage = {
   items: AuditItem[];
 };
 
+export type AuditNet = {
+  platform: string;
+  promoter: string;
+  mentor: string;
+};
+
+export type AuditDetailItem = {
+  id: string;
+  orderNo: string;
+  totalAmount: string;
+  profitAmount: string;
+  settlementStatus: "PENDING" | "PROCESSING" | "SETTLED" | "REVERSED";
+  createdAt: string;
+  promoter: Person;
+  platform: PlatformSplit | null;
+  promoterCommission: AgentSplit | null;
+  mentorCommission: AgentSplit | null;
+  activityAt: string;
+  settlementAt: string | null;
+  refundAt: string | null;
+  periodCredit: AuditNet;
+  periodReversal: AuditNet;
+  periodNet: AuditNet;
+  reversal: AuditNet | null;
+  net: AuditNet;
+};
+
+export type AuditDetailPage = {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  items: AuditDetailItem[];
+};
+
 export type AgentProgress = {
   month: string;
   timeZone: string;
@@ -222,6 +257,31 @@ export type NetworkPage = {
   total: number;
   totalPages: number;
   items: NetworkNode[];
+};
+
+export type NetworkDetailNode = {
+  id: string;
+  displayName: string;
+  referralCode: string | null;
+  balance: string;
+  totalEarned: string;
+  ownGmv: string;
+  ownOrderCount: number;
+  platformContribution: string;
+  mentorPaidUp: string;
+  teamSize: number;
+  children: AgentNode[];
+  teamGmv: string;
+  teamPlatformContribution: string;
+  walletAvailable: boolean;
+};
+
+export type NetworkDetailPage = {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  items: NetworkDetailNode[];
 };
 
 export type WalletState = {
@@ -259,6 +319,35 @@ export type WithdrawalData = {
   version?: number;
   rejectionReason?: string | null;
   failureReference?: string | null;
+};
+
+export type WithdrawalIntentData = {
+  userName?: string | null;
+  id: string;
+  amount: string;
+  status: "pending" | "processing" | "paid" | "rejected";
+  userId: string;
+  accountScope: "agent" | "platform";
+  createdAt: string;
+  payoutReference: string | null;
+  claimedBy?: string | null;
+  version?: number;
+  rejectionReason?: string | null;
+  failureReference?: string | null;
+  accountId: string;
+};
+
+export type RejectedPayoutAccount = {
+  id: string;
+  provider: "wechat" | "bank";
+  accountHint: string;
+  reason: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+};
+
+export type PayoutAccountDecisions = {
+  items: RejectedPayoutAccount[];
 };
 
 export type PayoutAccountPage = {

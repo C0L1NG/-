@@ -157,6 +157,14 @@ class NetworkPage(Contract):
     items: list[NetworkNode]
 
 
+class NetworkDetailNode(NetworkNode):
+    walletAvailable: bool
+
+
+class NetworkDetailPage(NetworkPage):
+    items: list[NetworkDetailNode]
+
+
 class AgentDetail(Contract):
     id: str
     parentId: str | None
@@ -186,6 +194,12 @@ class AgentSplit(Contract):
     amount: str
 
 
+class AuditNet(Contract):
+    platform: str
+    promoter: str
+    mentor: str
+
+
 class AuditItem(Contract):
     id: str
     orderNo: str
@@ -205,6 +219,21 @@ class AuditPage(Contract):
     total: int
     totalPages: int
     items: list[AuditItem]
+
+
+class AuditDetailItem(AuditItem):
+    activityAt: str
+    settlementAt: str | None
+    refundAt: str | None
+    periodCredit: AuditNet
+    periodReversal: AuditNet
+    periodNet: AuditNet
+    reversal: AuditNet | None
+    net: AuditNet
+
+
+class AuditDetailPage(AuditPage):
+    items: list[AuditDetailItem]
 
 
 class WalletState(Contract):
@@ -244,8 +273,25 @@ class WithdrawalData(Contract):
     failureReference: str | None = None
 
 
+class RejectedPayoutAccount(Contract):
+    id: str
+    provider: Literal["wechat", "bank"]
+    accountHint: str
+    reason: str | None
+    decidedAt: str | None
+    createdAt: str
+
+
 class PayoutAccountPage(Contract):
     items: list[PayoutAccountData]
+
+
+class PayoutAccountDecisions(Contract):
+    items: list[RejectedPayoutAccount]
+
+
+class WithdrawalIntentData(WithdrawalData):
+    accountId: str
 
 
 class WithdrawalPage(Contract):

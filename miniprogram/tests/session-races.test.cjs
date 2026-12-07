@@ -11,6 +11,7 @@ function client(role) {
     admin_login_method: "wechat",
   };
   const pending = [];
+  const launches = [];
   const app = { globalData: { authenticated: true } };
   const context = {
     module: { exports: {} },
@@ -26,7 +27,9 @@ function client(role) {
         delete storage[key];
       },
       login: ({ success }) => success({ code: "wx-code" }),
-      reLaunch() {},
+      reLaunch(options) {
+        launches.push(options.url);
+      },
       request: (options) => pending.push(options),
     },
   };
@@ -44,7 +47,7 @@ function client(role) {
     assert.ok(index >= 0, `Missing request: ${suffix}`);
     pending.splice(index, 1)[0].success({ statusCode, data });
   }
-  return { api, storage, pending, finish, app };
+  return { api, storage, pending, finish, app, launches };
 }
 for (const role of ["agent", "admin"]) {
   test(`${role}: logout blocks a late renewal token and request replay`, async () => {
@@ -158,3 +161,77 @@ for (const role of ["agent", "admin"]) {
     assert.equal(pending.length, 0);
   });
 }
+
+test("agent logout destroys cached tab pages and removes account identity before server confirmation", async () => {
+  const { api, storage, launches, finish, app } = client("agent");
+  storage.agent_user_id = "previous-user";
+  const pending = api.logout().catch(() => {});
+  assert.deepEqual(launches, ["/pages/profile/index"]);
+  assert.equal(storage.agent_user_id, undefined);
+  assert.equal(app.globalData.loggedOut, true);
+  finish("/logout", {}, 503);
+  await pending;
+});
+
+test("agent authorization denial clears all cached tabs; a failed renewal cannot retain the old account", async () => {
+  for (const status of [401, 403]) {
+    const { api, launches, finish, storage } = client("agent");
+    const result = api
+      .request("/api/agent/overview")
+      .catch((e) => e.statusCode);
+    finish("/overview", {}, status);
+    if (status === 401) {
+      await tick();
+      finish("/login", {}, 401);
+    }
+    assert.equal(await result, status);
+    assert.deepEqual(launches, ["/pages/profile/index"]);
+    assert.equal(storage.agent_access_token, undefined);
+  }
+});
+
+for (const role of ["agent", "admin"]) {
+  test(`${role}: explicit revocation requires fresh login without replaying the request`, async () => {
+    const { api, launches, pending, finish, storage } = client(role);
+    const outcome = api
+      .request(`/api/${role}/withdrawals`, { method: "POST" })
+      .catch((e) => e.statusCode);
+    finish("/withdrawals", { code: "SESSION_REVOKED" }, 401);
+    await tick();
+    assert.equal(pending.length, 0);
+    assert.equal(await outcome, 401);
+    assert.equal(storage[`${role}_access_token`], undefined);
+    assert.equal(launches.length, 1);
+  });
+}
+
+test("admin: permission loss, expired password login and rejected WeChat renewal remove cached pages", async () => {
+  for (const [method, status] of [
+    ["password", 401],
+    ["wechat", 403],
+    ["wechat", 401],
+  ]) {
+    const { api, launches, finish, storage } = client("admin");
+    storage.admin_login_method = method;
+    const outcome = api
+      .request("/api/admin/overview")
+      .catch((e) => e.statusCode);
+    finish("/overview", {}, status);
+    if (method === "wechat" && status === 401) {
+      await tick();
+      finish("/admin-login", { code: "ADMIN_WECHAT_IDENTITY_NOT_LINKED" }, 403);
+    }
+    assert.equal(await outcome, method === "password" ? 401 : 403);
+    assert.equal(storage.admin_access_token, undefined);
+    assert.equal(storage.admin_login_method, undefined);
+    assert.deepEqual(launches, ["/pages/login/index"]);
+  }
+});
+
+test("admin: logout immediately closes financial pages even if server revocation is delayed", async () => {
+  const { api, launches, finish } = client("admin");
+  const pending = api.logout();
+  assert.deepEqual(launches, ["/pages/login/index"]);
+  finish("/logout");
+  await pending;
+});

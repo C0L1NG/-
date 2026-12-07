@@ -8,6 +8,7 @@ const base = path.resolve(__dirname, "..");
 function loadModule(storage) {
   const context = {
     module: { exports: {} },
+    require: () => ({ translate: (text) => text }),
     wx: {
       getStorageSync: (key) => storage[key],
       setStorageSync: (key, value) => (storage[key] = value),
@@ -49,12 +50,20 @@ test("returning to every native financial page reloads the shared privacy settin
       fs.readFileSync(path.join(base, `pages/${name}/index.js`), "utf8"),
       {
         require: (id) =>
-          id.endsWith("privacy") ? { syncPrivacy: () => syncs++ } : {},
+          id.endsWith("/locale")
+            ? {
+                localizedPage: (value) => (page = value),
+                translate: (text) => text,
+              }
+            : id.endsWith("privacy")
+              ? { syncPrivacy: () => syncs++ }
+              : {},
         Page: (value) => (page = value),
         getApp: () => ({ ready: Promise.resolve() }),
         wx: { getStorageSync() {} },
       },
     );
+    page.setData = (patch) => Object.assign(page.data, patch);
     page.load = page.reload = () => Promise.resolve();
     await page.onShow();
     assert.equal(syncs, 1, name);

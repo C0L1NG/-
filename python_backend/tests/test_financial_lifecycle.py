@@ -424,6 +424,9 @@ async def test_web_login_ticket_single_use_admin_login_and_logout_revocation(pos
             )
         ).status_code == 401
         assert (await client.get("/api/admin/overview", headers=headers)).status_code == 401
+        assert (
+            await client.get("/api/admin/commission-audit/details", headers=headers)
+        ).status_code == 401
         assert (await client.post("/api/admin/orders", headers=headers, json={})).status_code == 401
         await client.post("/api/agent/logout", headers=headers)
         assert (await client.get("/api/agent/overview", headers=headers)).status_code == 401
@@ -462,6 +465,31 @@ async def test_invalid_invite_rolls_back_new_wechat_identity(postgres):
         assert response.status_code == 404
     async with postgres() as session:
         assert await session.scalar(select(func.count()).select_from(User)) == 0
+
+
+@pytest.mark.asyncio
+async def test_referral_retry_after_committed_login_returns_the_same_agent(postgres):
+    async with postgres() as session:
+        async with session.begin():
+            root = User(role=UserRole.AGENT, referral_code="ROOT01")
+            session.add(root)
+            await session.flush()
+    app = create_app(SETTINGS, session_factory=postgres, wechat=FakeWechat())
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        ids = []
+        for code in ("first-code", "fresh-code"):
+            response = await client.post(
+                "/api/auth/wechat/login", json={"code": code, "referralCode": "ROOT01"}
+            )
+            assert response.status_code == 200
+            ids.append(response.json()["agent"]["id"])
+        assert ids[0] == ids[1]
+    async with postgres() as session:
+        member = await session.scalar(select(User).where(User.wechat_open_id == "new-agent-id"))
+        assert member.parent_id == root.id
+        assert await session.scalar(select(func.count()).select_from(User)) == 2
 
 
 @pytest.mark.asyncio
@@ -592,7 +620,7 @@ async def test_cross_month_refund_has_matching_admin_and_network_net_metrics(pos
     from app.models import CommissionRole, PlatformCommissionLog
     from app.periods import period_range
     from app.queries.agent_activity import activity_page
-    from app.routers.admin import audit
+    from app.routers.admin import audit, audit_details
     from app.wallets import move_account
 
     seller, parent, order = await seed(postgres, has_parent=True)
@@ -666,6 +694,61 @@ async def test_cross_month_refund_has_matching_admin_and_network_net_metrics(pos
             page=1, pageSize=20, period="month", q=None, _admin_id=parent.id, session=session
         )
         assert result["total"] == 1 and result["items"][0]["settlementStatus"] == "REVERSED"
+        details = await audit_details(
+            page=1, pageSize=20, period="month", q=None, _admin_id=parent.id, session=session
+        )
+        item = details["items"][0]
+        assert item["refundAt"] and item["settlementAt"]
+        assert item["periodCredit"] == dict.fromkeys(("platform", "promoter", "mentor"), "0.00")
+        assert (
+            item["periodReversal"]
+            == item["periodNet"]
+            == {
+                "platform": "-30.00",
+                "promoter": "-49.00",
+                "mentor": "-21.00",
+            }
+        )
+        prior = await audit_details(
+            page=1,
+            pageSize=20,
+            period="all",
+            q=None,
+            from_date=previous.date().replace(day=1),
+            to=period_range("month")[0].date(),
+            _admin_id=parent.id,
+            session=session,
+        )
+        assert prior["items"][0]["periodNet"] == {
+            "platform": "30.00",
+            "promoter": "49.00",
+            "mentor": "21.00",
+        }
+        assert details["items"][0]["reversal"] == {
+            "platform": "-30.00",
+            "promoter": "-49.00",
+            "mentor": "-21.00",
+        }
+        assert details["items"][0]["net"] == {
+            "platform": "0.00",
+            "promoter": "0.00",
+            "mentor": "0.00",
+        }
+    async with postgres() as session:
+        async with session.begin():
+            admin = User(role=UserRole.ADMIN, login_name="period-audit-owner")
+            session.add(admin)
+            await session.flush()
+    app = create_app(SETTINGS, session_factory=postgres)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get(
+            "/api/admin/commission-audit/details?period=month",
+            headers={"Authorization": "Bearer " + token(admin.id, "admin")},
+        )
+        assert response.status_code == 200
+        assert response.json()["items"][0]["periodNet"] == item["periodNet"]
     exported = "".join([part async for part in stream_audit_csv(postgres, "month", "")])
     row = list(csv.DictReader(io.StringIO(exported.lstrip("\ufeff"))))[0]
     assert [row[key] for key in ["当期净GMV", "当期平台净收益", "当期代理净佣金"]] == [
@@ -705,3 +788,22 @@ async def test_activity_contract_preserves_legacy_ledger_and_prevents_owner_over
             "/api/agent/activity", headers={"Authorization": "Bearer " + token(outsider.id)}
         )
         assert empty.json()["items"] == []
+
+
+@pytest.mark.asyncio
+async def test_audit_latest_activity_orders_refunds_by_period(postgres):
+    from app.routers.admin import audit_page
+
+    _, _, first = await seed(postgres)
+    await accept(postgres, notice(first))
+    _, _, second = await seed(postgres)
+    await accept(postgres, notice(second))
+    await accept(postgres, notice(first, "refunded"))
+    async with postgres() as session:
+        recent = await audit_page(
+            session, 1, 1, "all", None, None, None, detailed=True, sort="activity"
+        )
+        legacy = await audit_page(session, 1, 1, "all", None, None, None, detailed=True)
+    assert recent["items"][0]["id"] == str(first.id)
+    assert recent["items"][0]["activityAt"] == recent["items"][0]["refundAt"]
+    assert legacy["items"][0]["id"] == str(second.id)

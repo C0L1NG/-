@@ -1,1 +1,6 @@
 /* Shared dark surfaces. */
+
+.audit-role { padding: 24rpx 0; border-top: 1rpx solid var(--app-line); margin-top: 16rpx; }
+.audit-amounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12rpx; margin: 12rpx 0; }
+.audit-amounts .mono { overflow-wrap: anywhere; }
+.audit-lifetime { display: flex; align-items: baseline; gap: 8rpx 24rpx; flex-wrap: wrap; }

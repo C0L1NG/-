@@ -12,6 +12,7 @@ from app.models import (
     CommissionLog,
     CommissionRole,
     Order,
+    PaymentInbox,
     PaymentStatus,
     PlatformCommissionLog,
     SettlementStatus,
@@ -126,8 +127,10 @@ class FakeSession:
         return FakeTransaction(self)
 
     async def scalars(self, statement):
-        self.selects.append(statement)
         model = statement.column_descriptions[0]["entity"]
+        if model is PaymentInbox:
+            return []
+        self.selects.append(statement)
         if model is Order:
             return ScalarRows(self.order)
         if self.missing_wallet and model is Wallet:
@@ -141,10 +144,14 @@ class FakeSession:
             )
         )
 
-    async def execute(self, statement):
+    async def execute(self, statement, parameters=None):
+        if parameters and "order-events:" in parameters.get("key", ""):
+            return None
         self.writes.append(statement)
 
     async def scalar(self, statement):
+        if str(statement) == "SELECT clock_timestamp()":
+            return datetime.now(timezone.utc)
         self.writes.append(statement)
         return self.responses.pop(0)
 

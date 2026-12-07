@@ -7,7 +7,7 @@ from alembic import command
 from alembic.config import Config
 
 BASELINE = "20261029_baseline"
-HEAD = "20261029_hardening"
+HEAD = "20261202_payout_decision_time"
 
 
 def configuration():

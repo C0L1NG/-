@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { DocumentLanguage } from "@/lib/workspace-language";
 
 export const metadata: Metadata = {
   title: "老板总控后台 · 公开演示",
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="zh-CN">
-      <body>{children}</body>
+      <body><DocumentLanguage />{children}</body>
     </html>
   );
 }

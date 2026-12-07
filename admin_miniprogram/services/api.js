@@ -14,6 +14,7 @@ function send(path, options = {}) {
     wx.request({
       url: API_BASE_URL + path,
       method: options.method || "GET",
+      timeout: 15000,
       data: options.data,
       header: {
         Authorization:
@@ -26,11 +27,18 @@ function send(path, options = {}) {
           ? resolve(data)
           : reject(
               Object.assign(
-                new Error(data.message || data.code || "请求失败"),
-                { statusCode },
+                new Error(data?.message || data?.code || "请求失败"),
+                { statusCode, data },
               ),
             ),
-      fail: reject,
+      fail: ({ errMsg = "" } = {}) =>
+        reject(
+          Object.assign(new Error("请求未能完成，请稍后重试。"), {
+            code: errMsg.includes("timeout")
+              ? "NETWORK_TIMEOUT"
+              : "NETWORK_UNAVAILABLE",
+          }),
+        ),
     }),
   );
 }
@@ -82,26 +90,41 @@ function request(path, options = {}) {
       return result;
     })
     .catch(async (error) => {
-      if (!current(requestEpoch) || options.noRenew || error.statusCode !== 401)
+      if (!current(requestEpoch)) throw error;
+      const mayRenew =
+        error.statusCode === 401 &&
+        error.data?.code !== "SESSION_REVOKED" &&
+        !options.noRenew &&
+        wx.getStorageSync("admin_login_method") === "wechat";
+      if (!mayRenew) {
+        if ([401, 403].includes(error.statusCode)) clearSession();
         throw error;
-      if (wx.getStorageSync("admin_login_method") === "wechat") {
+      }
+      try {
         await login(undefined, true);
         if (!current(requestEpoch)) throw cancelled();
         const result = await send(path, options);
         if (!current(requestEpoch)) throw cancelled();
         return result;
+      } catch (failure) {
+        if (current(requestEpoch) && [401, 403].includes(failure.statusCode))
+          clearSession();
+        throw failure;
       }
-      wx.reLaunch({ url: "/pages/login/index" });
-      throw error;
     });
 }
-function logout() {
-  const token = wx.getStorageSync("admin_access_token") || "";
+function clearSession() {
   epoch += 1;
   stopped = true;
   loginFlight = null;
   wx.removeStorageSync("admin_access_token");
   wx.removeStorageSync("admin_login_method");
+  if (typeof wx.reLaunch === "function")
+    wx.reLaunch({ url: "/pages/login/index" });
+}
+function logout() {
+  const token = wx.getStorageSync("admin_access_token") || "";
+  clearSession();
   return send("/api/auth/admin/logout", { method: "POST", token });
 }
 module.exports = {

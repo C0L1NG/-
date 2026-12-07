@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -43,24 +44,25 @@ export function RefreshStatus({
   onRefresh: () => void;
   demo?: boolean;
 }) {
+  const { t } = useWorkspaceLanguage();
   return (
-    <div className="flex items-center justify-between gap-3 text-xs text-[var(--agent-muted,#929292)]">
+    <div className="flex items-center justify-between gap-3 text-xs text-[var(--agent-muted,var(--console-muted))]">
       <span>
         {demo
-          ? "演示快照 · 2026-10-03 UTC"
+          ? t("演示快照 · 2026-10-03 UTC")
           : at
-            ? `更新于 ${at.slice(11, 19)} UTC · 每分钟刷新`
-            : "正在读取最新数据"}
+            ? `${t("更新于")} ${at.slice(11, 19)} UTC ${t("· 每分钟刷新")}`
+            : t("正在读取最新数据")}
       </span>
       <button
         type="button"
         disabled={busy}
         onClick={onRefresh}
-        aria-label="刷新当前页面"
-        className="flex min-h-11 items-center gap-1.5 rounded-full px-2 text-[var(--agent-accent-text,#F5F5F5)] disabled:opacity-40"
+        aria-label={t("刷新当前页面")}
+        className="flex min-h-11 items-center gap-1.5 rounded-full px-2 text-[var(--agent-accent-text,var(--positive))] disabled:opacity-40"
       >
         <RefreshCw size={14} className={busy ? "animate-spin" : ""} />
-        刷新
+        {t("刷新")}
       </button>
     </div>
   );

@@ -1,6 +1,10 @@
 "use client";
 
 import {
+  WorkspaceLanguageButton,
+  useWorkspaceLanguage,
+} from "@/lib/workspace-language";
+import {
   createContext,
   useCallback,
   useContext,
@@ -62,6 +66,7 @@ export function AgentShell({
   children: React.ReactNode;
   demo?: boolean;
 }) {
+  const { t } = useWorkspaceLanguage();
   const pathname = usePathname();
   const [demoLevel, setDemoLevel] = useState<DemoLevel>("first");
   const demoData = useMemo(() => getDemoAgent(demoLevel), [demoLevel]);
@@ -84,6 +89,14 @@ export function AgentShell({
     (reason) =>
       reason instanceof AgentApiError && [401, 403].includes(reason.status),
   );
+  const discardAccount = account.discard;
+  const discardPromotion = promotion.discard;
+  const denials = account.denials + promotion.denials;
+  useEffect(() => {
+    if (!denials) return;
+    discardAccount();
+    discardPromotion();
+  }, [denials, discardAccount, discardPromotion]);
   const failures = [
     account.error ? "账户概览暂时不可用" : "",
     promotion.error ? "推广信息暂时不可用" : "",
@@ -91,19 +104,43 @@ export function AgentShell({
   const error = authDenied
     ? "登录状态或账户权限已变化，请重新登录。"
     : failures.length
-      ? failures.join("；") + "。请重试；已有数据以标注的更新时间为准。"
+      ? failures.map(t).join(" · ") +
+        ". " +
+        t("请重试；已有数据以标注的更新时间为准。")
       : "";
-  const [hidden, setHidden] = useState(false);
-  const [theme, setThemeState] = useState<"dark" | "light">("dark");
+  const [hidden, setHiddenState] = useState(true);
+  const setHidden = useCallback((value: boolean) => {
+    setHiddenState(value);
+    try {
+      window.localStorage.setItem("agent-hide-amounts", String(value));
+    } catch {}
+  }, []);
+  useEffect(() => {
+    const sync = () => {
+      try {
+        setHiddenState(
+          window.localStorage.getItem("agent-hide-amounts") !== "false",
+        );
+      } catch {}
+    };
+    sync();
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  const [theme, setThemeState] = useState<"dark" | "light">("light");
   const [toast, setToast] = useState("");
 
   useEffect(() => {
-    const saved = window.localStorage.getItem("agent-theme");
-    if (saved === "dark" || saved === "light") setThemeState(saved);
+    try {
+      const saved = window.localStorage.getItem("agent-theme");
+      if (saved === "dark" || saved === "light") setThemeState(saved);
+    } catch {}
   }, []);
   const setTheme = useCallback((value: "dark" | "light") => {
-    window.localStorage.setItem("agent-theme", value);
     setThemeState(value);
+    try {
+      window.localStorage.setItem("agent-theme", value);
+    } catch {}
   }, []);
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -139,10 +176,13 @@ export function AgentShell({
       >
         <div className="partner-phone relative mx-auto min-h-dvh w-full max-w-[430px] overflow-x-hidden bg-[var(--agent-bg)] text-[var(--agent-text)] transition-colors duration-300">
           <main className="px-5 pb-[calc(116px+env(safe-area-inset-bottom))] pt-[max(16px,env(safe-area-inset-top))]">
+            <div className="mb-2 flex justify-end">
+              <WorkspaceLanguageButton />
+            </div>
             {demo && (
               <div className="mb-5 flex items-center gap-2 text-[10px] tracking-wide text-[var(--agent-muted)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--action-bg)]" />
-                公开演示 · 虚构数据
+                {t("公开演示 · 虚构数据")}
               </div>
             )}
             {error && (
@@ -151,11 +191,11 @@ export function AgentShell({
                 className="mb-5 flex items-center gap-3 rounded-lg border border-[var(--agent-line)] bg-[var(--agent-surface)] px-4 py-3 text-[12px] text-[var(--agent-muted)]"
               >
                 <CircleAlert size={16} />
-                <span className="flex-1">{error}</span>
+                <span className="flex-1">{t(error)}</span>
                 <button
                   type="button"
                   onClick={refresh}
-                  aria-label="重试"
+                  aria-label={t("重试")}
                   className="rounded-full p-2 text-[var(--agent-text)]"
                 >
                   <RefreshCw size={16} />
@@ -164,14 +204,14 @@ export function AgentShell({
             )}
             {authDenied ? (
               <Link href="/login/" className="exchange-primary">
-                重新登录
+                {t("重新登录")}
               </Link>
             ) : (
               children
             )}
           </main>
           <nav
-            aria-label="代理商导航"
+            aria-label={t("代理商导航")}
             className="partner-nav fixed bottom-0 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 justify-around border-t border-[var(--agent-line)] bg-[var(--agent-nav)] px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3.5 backdrop-blur-lg"
           >
             {tabs.map(({ href, label, icon: Icon }) => {
@@ -195,7 +235,7 @@ export function AgentShell({
                   }
                 >
                   <Icon size={21} strokeWidth={active ? 2 : 1.7} />
-                  <span className="text-[12px] font-semibold">{label}</span>
+                  <span className="text-[12px] font-semibold">{t(label)}</span>
                 </Link>
               );
             })}
@@ -206,7 +246,7 @@ export function AgentShell({
               aria-live="polite"
               className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 max-w-[calc(100vw-32px)] w-max text-center rounded-lg border border-[var(--agent-line)] bg-[var(--agent-surface-raised)] px-4 py-2.5 text-[12px] font-semibold text-[var(--agent-text)] "
             >
-              {toast}
+              {t(toast)}
             </div>
           )}
         </div>

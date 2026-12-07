@@ -9,7 +9,16 @@ function mount(request, storage = new Map(), ready = Promise.resolve()) {
     fs.readFileSync("miniprogram/pages/withdrawals/index.js", "utf8"),
     {
       require: (name) =>
-        name.includes("privacy") ? { syncPrivacy() {} } : { request },
+        name.endsWith("/locale")
+          ? {
+              localizedPage: (value) => (definition = value),
+              translate: (text) => text,
+            }
+          : name.includes("privacy")
+            ? { syncPrivacy() {} }
+            : name.endsWith("/withdrawal-recovery")
+              ? require("../services/withdrawal-recovery")
+              : { request },
       Page: (page) => {
         definition = page;
       },
@@ -75,6 +84,8 @@ test("unknown withdrawal survives reload, locks its payload and looks up instead
       accepted.set(options.data.idempotencyKey, {
         id: "accepted",
         amount: options.data.amount,
+        accountId: options.data.accountId,
+        status: "pending",
       });
       throw new Error("response lost");
     }
@@ -158,5 +169,81 @@ test("cold start waits for authenticated identity before reading a saved intent"
   await shown;
   await tick();
   assert.equal(page.storageKey, "agent_withdrawal_intent:new-owner");
-  assert.equal(reads, 3);
+  assert.equal(reads, 4);
+});
+
+test("recovery keeps the draft when the original request differs", async () => {
+  const storage = new Map();
+  let postCount = 0;
+  const page = mount(async (path, options) => {
+    if (options?.method === "POST") postCount++;
+    return {
+      id: "original",
+      amount: "5.00",
+      accountId: "other",
+      status: "rejected",
+    };
+  }, storage);
+  page.intent = {
+    amount: "10.00",
+    accountId: "mine",
+    idempotencyKey: "existing",
+  };
+  Object.assign(page.data, {
+    amount: "10.00",
+    accountId: "mine",
+    recovering: true,
+  });
+  await page.submit();
+  assert.equal(page.data.conflict, true);
+  assert.equal(page.data.recovered.status, "rejected");
+  assert.equal(storage.get(page.storageKey).amount, "10.00");
+  assert.equal(postCount, 0);
+});
+
+test("matching recovery displays the rejected state and server reason", async () => {
+  const storage = new Map();
+  const page = mount(
+    async (path) =>
+      path.includes("/withdrawal-intents/")
+        ? {
+            id: "original",
+            amount: "10.00",
+            accountId: "mine",
+            status: "rejected",
+            rejectionReason: "Review rejected",
+          }
+        : { items: [], total: 0 },
+    storage,
+  );
+  page.intent = { amount: "10", accountId: "mine", idempotencyKey: "existing" };
+  Object.assign(page.data, {
+    amount: "10",
+    accountId: "mine",
+    recovering: true,
+  });
+  await page.submit();
+  assert.equal(page.data.recovering, false);
+  assert.equal(page.data.recovered.status, "rejected");
+  assert.equal(page.data.recovered.rejectionReason, "Review rejected");
+  assert.equal(storage.has(page.storageKey), false);
+});
+
+test("a failed draft write leaves the amount editable and sends no request", () => {
+  const storage = new Map();
+  storage.set = () => {
+    throw new Error("Quota exceeded");
+  };
+  let requests = 0;
+  const page = mount(() => {
+    requests++;
+  }, storage);
+  page.data.amount = "10.00";
+  page.data.accountId = "own-account";
+  page.submit();
+  assert.match(page.data.error, /本次请求尚未发送/);
+  assert.equal(page.data.busy, false);
+  page.onAmount({ detail: { value: "8.00" } });
+  assert.equal(page.data.amount, "8.00");
+  assert.equal(requests, 0);
 });

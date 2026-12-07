@@ -2,7 +2,7 @@
 
 from datetime import datetime, time, timezone
 
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import and_, case, exists, func, or_, select
 
 from ..errors import APIError
 from ..models import Order, PlatformCommissionLog, Refund
@@ -48,3 +48,23 @@ def audit_period_filters(window):
             and_(Order.paid_at.is_(None), *in_period(Order.created_at, window)),
         )
     ]
+
+
+def audit_activity_at(window):
+    def in_window(column):
+        return case((and_(*in_period(column, window)), column)) if window else column
+
+    refund_at = (
+        select(Refund.created_at)
+        .where(Refund.order_id == Order.id)
+        .correlate(Order)
+        .scalar_subquery()
+    )
+    return func.coalesce(
+        func.greatest(
+            in_window(Order.paid_at),
+            in_window(Order.settled_at),
+            in_window(refund_at),
+        ),
+        Order.created_at,
+    )

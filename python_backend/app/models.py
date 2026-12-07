@@ -415,6 +415,7 @@ class PayoutAccount(Base):
         UUID(as_uuid=True), ForeignKey("payout_accounts.id", ondelete="RESTRICT")
     )
     rejection_reason: Mapped[str | None] = mapped_column(String(256))
+    decided_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True, precision=6))
     __table_args__ = (
         Index(
             "payout_accounts_active_key",

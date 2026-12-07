@@ -25,18 +25,28 @@ class WechatClient:
         await self.http.aclose()
 
     async def code2session(self, code: str) -> WechatSession:
-        response = await self.http.get(
-            "https://api.weixin.qq.com/sns/jscode2session",
-            params={
-                "appid": self.app_id,
-                "secret": self.app_secret,
-                "js_code": code,
-                "grant_type": "authorization_code",
-            },
-        )
-        body = response.json()
-        if not response.is_success or body.get("errcode") or not body.get("openid"):
+        try:
+            response = await self.http.get(
+                "https://api.weixin.qq.com/sns/jscode2session",
+                params={
+                    "appid": self.app_id,
+                    "secret": self.app_secret,
+                    "js_code": code,
+                    "grant_type": "authorization_code",
+                },
+            )
+            response.raise_for_status()
+            body = response.json()
+        except (httpx.HTTPError, ValueError):
+            raise APIError(
+                502, "WECHAT_LOGIN_UNAVAILABLE", "WeChat login service unavailable"
+            ) from None
+        if not isinstance(body, dict):
+            raise APIError(502, "WECHAT_LOGIN_UNAVAILABLE")
+        if body.get("errcode") in (40029, 40163):
             raise APIError(401, "WECHAT_LOGIN_REJECTED", "WeChat login code is invalid or expired")
+        if body.get("errcode") or not isinstance(body.get("openid"), str) or not body["openid"]:
+            raise APIError(502, "WECHAT_LOGIN_UNAVAILABLE")
         return WechatSession(body["openid"], body.get("unionid"))
 
     async def _access_token(self) -> str:

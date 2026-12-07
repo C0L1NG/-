@@ -21,9 +21,16 @@ from ..presentation import iso_utc
 from ..schemas import (
     PayoutDetails,
     WithdrawalData,
+    WithdrawalIntentData,
     WithdrawalPage,
 )
-from ..security import current_admin_id, current_agent_id
+from ..security import (
+    Identity,
+    current_admin_id,
+    current_admin_identity,
+    current_agent_id,
+    current_agent_identity,
+)
 from ..withdrawals import has_pending_refund, request_withdrawal, review_withdrawal
 
 router = APIRouter(tags=["financial lifecycle"])
@@ -55,32 +62,34 @@ def withdrawal_json(item: Withdrawal, display_name: str | None = None):
 
 @router.post("/api/agent/withdrawals", status_code=201, response_model=WithdrawalData)
 async def agent_withdrawal(
-    body: WithdrawalBody, request: Request, owner: uuid.UUID = Depends(current_agent_id)
+    body: WithdrawalBody, request: Request, owner: Identity = Depends(current_agent_identity)
 ):
     return withdrawal_json(
         await request_withdrawal(
-            owner,
+            owner.user_id,
             "agent",
             body.amount,
             body.accountId,
             body.idempotencyKey,
             request.app.state.session_factory,
+            identity=owner,
         )
     )
 
 
 @router.post("/api/admin/withdrawals", status_code=201, response_model=WithdrawalData)
 async def platform_withdrawal(
-    body: WithdrawalBody, request: Request, owner: uuid.UUID = Depends(current_admin_id)
+    body: WithdrawalBody, request: Request, owner: Identity = Depends(current_admin_identity)
 ):
     return withdrawal_json(
         await request_withdrawal(
-            owner,
+            owner.user_id,
             "platform",
             body.amount,
             body.accountId,
             body.idempotencyKey,
             request.app.state.session_factory,
+            identity=owner,
         )
     )
 
@@ -122,17 +131,17 @@ async def lookup_withdrawal_intent(owner, scope, key, session):
     )
     if item is None:
         raise APIError(404, "WITHDRAWAL_INTENT_NOT_FOUND")
-    return withdrawal_json(item)
+    return {**withdrawal_json(item), "accountId": str(item.account_id)}
 
 
-@router.get("/api/agent/withdrawal-intents/{key}", response_model=WithdrawalData)
+@router.get("/api/agent/withdrawal-intents/{key}", response_model=WithdrawalIntentData)
 async def agent_withdrawal_intent(
     key: str, owner: uuid.UUID = Depends(current_agent_id), session=Depends(get_session)
 ):
     return await lookup_withdrawal_intent(owner, "agent", key, session)
 
 
-@router.get("/api/admin/withdrawal-intents/{key}", response_model=WithdrawalData)
+@router.get("/api/admin/withdrawal-intents/{key}", response_model=WithdrawalIntentData)
 async def admin_withdrawal_intent(
     key: str, owner: uuid.UUID = Depends(current_admin_id), session=Depends(get_session)
 ):
@@ -168,7 +177,7 @@ async def all_withdrawals(
 
 
 class ReviewBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     action: Literal["start", "confirm", "reject"]
     transferReference: str | None = Field(None, min_length=8, max_length=128)
     rejectionReason: str | None = Field(None, min_length=1, max_length=256)
@@ -181,18 +190,19 @@ async def withdrawal_review(
     withdrawal_id: uuid.UUID,
     body: ReviewBody,
     request: Request,
-    admin: uuid.UUID = Depends(current_admin_id),
+    admin: Identity = Depends(current_admin_identity),
 ):
     return withdrawal_json(
         await review_withdrawal(
             withdrawal_id,
-            admin,
+            admin.user_id,
             body.action,
             body.transferReference,
             request.app.state.session_factory,
             reason=body.rejectionReason,
             failure_reference=body.failureReference,
             expected_version=body.expectedVersion,
+            identity=admin,
         )
     )
 

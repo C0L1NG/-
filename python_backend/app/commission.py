@@ -2,12 +2,14 @@
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import lru_cache
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from .db import posting_time
 from .errors import APIError
 from .models import (
     CommissionLog,
@@ -17,6 +19,8 @@ from .models import (
     PlatformCommissionLog,
     SettlementStatus,
 )
+from .order_events import lock_order_events, pending_refund
+from .security import verify_write_identity
 from .wallets import move_account
 
 CENT = Decimal("0.01")
@@ -64,6 +68,8 @@ def _default_session_factory() -> async_sessionmaker[AsyncSession]:
 async def process_order_commission(
     order_id: str,
     session_factory: async_sessionmaker[AsyncSession] | None = None,
+    *,
+    identity=None,
 ) -> dict[str, str | None]:
     """Settle once. Every wallet increment, log and status change shares one transaction."""
     if not order_id:
@@ -72,6 +78,9 @@ async def process_order_commission(
     session_factory = session_factory or _default_session_factory()
     async with session_factory() as session:
         async with session.begin():
+            if identity is not None:
+                await verify_write_identity(session, identity)
+            await lock_order_events(session, order_uuid)
             order = (
                 await session.scalars(select(Order).where(Order.id == order_uuid).with_for_update())
             ).one_or_none()
@@ -80,10 +89,12 @@ async def process_order_commission(
             return await settle_locked_order(session, order)
 
 
-async def settle_locked_order(session: AsyncSession, order: Order) -> dict:
+async def settle_locked_order(
+    session: AsyncSession, order: Order, *, posted_at: datetime | None = None
+) -> dict:
     """Caller owns the order row lock and transaction, including verified payment."""
     order_id = str(order.id)
-    if order.refund_pending:
+    if order.refund_pending or await pending_refund(session, order):
         raise APIError(409, "REFUND_REVIEW_REQUIRED")
     if order.settlement_status == SettlementStatus.SETTLED:
         return {"status": "already_settled", "orderId": order_id}
@@ -108,12 +119,18 @@ async def settle_locked_order(session: AsyncSession, order: Order) -> dict:
             (parent_id, CommissionRole.PARENT, Decimal("0.21"), amounts.parent_amount)
         )
     # All services lock platform first, then agent wallets by UUID.
-    await move_account(session, None, order_id, "commission", amounts.platform_amount)
+    posted_at = posted_at or await posting_time(session)
+    await move_account(
+        session, None, order_id, "commission", amounts.platform_amount, posted_at=posted_at
+    )
     for user_id, _, _, amount in sorted(allocations, key=lambda item: item[0].hex):
-        await move_account(session, user_id, order_id, "commission", amount)
+        await move_account(session, user_id, order_id, "commission", amount, posted_at=posted_at)
     session.add(
         PlatformCommissionLog(
-            order_id=order.id, rate=Decimal("0.30"), commission_amount=amounts.platform_amount
+            order_id=order.id,
+            rate=Decimal("0.30"),
+            commission_amount=amounts.platform_amount,
+            created_at=posted_at,
         )
     )
     session.add_all(
@@ -123,12 +140,13 @@ async def settle_locked_order(session: AsyncSession, order: Order) -> dict:
             role_type=role_type,
             rate=rate,
             commission_amount=amount,
+            created_at=posted_at,
         )
         for user_id, role_type, rate, amount in allocations
     )
     order.settlement_status = SettlementStatus.SETTLED
-    order.settled_at = func.now()
-    order.updated_at = func.now()
+    order.settled_at = posted_at
+    order.updated_at = posted_at
     return {
         "status": "settled",
         "orderId": order_id,

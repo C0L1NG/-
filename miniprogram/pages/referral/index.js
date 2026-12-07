@@ -1,78 +1,168 @@
+const { localizedPage } = require("../../services/locale");
+const colors = require("../../services/poster-colors");
 const { request } = require("../../services/api");
 
-Page({
-  data: { referral: null, codePath: "", posterPath: "", loading: true },
+localizedPage(
+  {
+    data: { referral: null, loading: true, error: "", canSave: false },
 
-  onLoad() {
-    Promise.all([
-      request("/api/agent/referral"),
-      request("/api/agent/mini-program-code"),
-    ])
-      .then(([referral, code]) => {
-        const path = wx.env.USER_DATA_PATH + "/agent-code.png";
-        wx.getFileSystemManager().writeFile({
-          filePath: path,
-          data: code.imageDataUrl.split(",")[1],
-          encoding: "base64",
-          success: () => {
-            this.setData({ referral, codePath: path });
-            this.drawPoster(path);
-          },
-          fail: () => this.setData({ loading: false }),
+    onLoad() {
+      this.load();
+    },
+    onUnload() {
+      this._revision = (this._revision || 0) + 1;
+    },
+    onLanguageChange() {
+      this.load();
+    },
+    load() {
+      const revision = (this._revision = (this._revision || 0) + 1);
+      const current = () => revision === this._revision;
+      this.posterPath = "";
+      this.setData({ loading: true, error: "", canSave: false });
+      return (getApp().ready || Promise.resolve())
+        .then(() =>
+          Promise.all([
+            request("/api/agent/referral"),
+            request("/api/agent/mini-program-code"),
+          ]),
+        )
+        .then(async ([referral, code]) => {
+          if (!current()) return;
+          this.setData({ referral });
+          const path = await this.drawPoster(
+            referral.referralCode,
+            code.imageDataUrl,
+            current,
+          );
+          if (!current() || !path) return;
+          this.posterPath = path;
+          this.setData({ canSave: true });
+        })
+        .catch(() => {
+          if (current()) this.setData({ error: "海报生成失败，请重试。" });
+        })
+        .finally(() => {
+          if (current()) this.setData({ loading: false });
         });
-      })
-      .catch(() => {
-        this.setData({ loading: false });
-        wx.showToast({ title: "推广码生成失败", icon: "none" });
-      });
-  },
-
-  drawPoster(codePath) {
-    const ctx = wx.createCanvasContext("poster", this);
-    ctx.setFillStyle("#0D140C");
-    ctx.fillRect(0, 0, 600, 900);
-    ctx.setFillStyle("#162613");
-    ctx.fillRect(0, 0, 600, 280);
-    ctx.setFillStyle("#9FE870");
-    ctx.beginPath();
-    ctx.arc(560, 20, 175, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.setFillStyle("#C9D8BD");
-    ctx.setFontSize(22);
-    ctx.fillText("YOUR INVITE", 52, 72);
-    ctx.setFillStyle("#FFFFFF");
-    ctx.setFontSize(43);
-    ctx.fillText("和伙伴一起，", 52, 148);
-    ctx.fillText("让好收益发生。", 52, 208);
-    ctx.setFillStyle("#FFFFFF");
-    ctx.fillRect(62, 325, 476, 476);
-    ctx.drawImage(codePath, 106, 369, 388, 388);
-    ctx.setFillStyle("#162613");
-    ctx.setFontSize(24);
-    ctx.setFillStyle("#9FE870");
-    ctx.fillText("专属邀请码  " + this.data.referral.referralCode, 62, 842);
-    ctx.draw(false, () =>
-      wx.canvasToTempFilePath(
-        {
-          canvasId: "poster",
-          width: 600,
-          height: 900,
-          success: ({ tempFilePath }) =>
-            this.setData({ posterPath: tempFilePath, loading: false }),
-          fail: () => this.setData({ loading: false }),
+    },
+    async drawPoster(code, imageDataUrl, current) {
+      const match =
+        /^data:(image\/(?:png|jpeg))(?:;[^,]*)?;base64,([a-zA-Z0-9+/=]+)$/.exec(
+          imageDataUrl,
+        );
+      if (!match) throw new Error("Invalid QR image");
+      const [surface] = await new Promise((resolve) =>
+        wx
+          .createSelectorQuery()
+          .in(this)
+          .select("#poster")
+          .fields({ node: true, size: true })
+          .exec(resolve),
+      );
+      if (!current()) return;
+      if (!surface?.node || !surface.width || !surface.height)
+        throw new Error("Poster canvas unavailable");
+      const { node: canvas, width, height } = surface;
+      const fs = wx.getFileSystemManager();
+      const path =
+        wx.env.USER_DATA_PATH +
+        "/agent-code-" +
+        Date.now() +
+        "-" +
+        Math.random().toString(36).slice(2) +
+        (match[1] === "image/png" ? ".png" : ".jpg");
+      try {
+        await new Promise((resolve, reject) =>
+          fs.writeFile({
+            filePath: path,
+            data: match[2],
+            encoding: "base64",
+            success: resolve,
+            fail: reject,
+          }),
+        );
+        const image = canvas.createImage();
+        await new Promise((resolve, reject) => {
+          image.onload = resolve;
+          image.onerror = reject;
+          image.src = path;
+        });
+        if (!current()) return;
+        const density = Math.max(2, 1200 / width);
+        canvas.width = Math.round(width * density);
+        canvas.height = Math.round(height * density);
+        const ctx = canvas.getContext("2d");
+        ctx.scale(canvas.width / 600, canvas.height / 900);
+        ctx.fillStyle = colors.bg;
+        ctx.fillRect(0, 0, 600, 900);
+        ctx.fillStyle = colors["blue-soft"];
+        ctx.fillRect(0, 0, 600, 275);
+        ctx.fillStyle = colors.ink;
+        ctx.font = "bold 46px sans-serif";
+        ctx.fillText(
+          this.data.language === "en" ? "Join my team" : "加入我的团队",
+          52,
+          145,
+          496,
+        );
+        ctx.font = "26px sans-serif";
+        ctx.fillText(
+          this.data.language === "en"
+            ? "Scan to open the mini program"
+            : "扫描小程序码打开",
+          52,
+          207,
+          496,
+        );
+        ctx.drawImage(image, 86, 330, 428, 428);
+        ctx.fillStyle = colors.gain;
+        ctx.font = "bold 32px sans-serif";
+        ctx.fillText(code, 60, 837, 480);
+        return await new Promise((resolve, reject) =>
+          wx.canvasToTempFilePath({
+            canvas,
+            x: 0,
+            y: 0,
+            width: canvas.width,
+            height: canvas.height,
+            destWidth: canvas.width,
+            destHeight: canvas.height,
+            fileType: "png",
+            success: ({ tempFilePath }) => resolve(tempFilePath),
+            fail: reject,
+          }),
+        );
+      } finally {
+        fs.unlink({ filePath: path, fail() {} });
+      }
+    },
+    savePoster() {
+      if (!this.posterPath) return;
+      wx.saveImageToPhotosAlbum({
+        filePath: this.posterPath,
+        success: () =>
+          wx.showToast({
+            title: this.data.language === "en" ? "Poster saved" : "海报已保存",
+          }),
+        fail: ({ errMsg = "" } = {}) => {
+          if (/auth deny|authorize no response|permission/i.test(errMsg)) {
+            wx.showModal({
+              title: this.data.language === "en" ? "Photo access" : "相册权限",
+              content:
+                this.data.language === "en"
+                  ? "Allow photo access in Settings, then save again."
+                  : "请在设置中允许访问相册，再重新保存。",
+              success: ({ confirm }) => {
+                if (confirm) wx.openSetting();
+              },
+            });
+          } else {
+            this.setData({ error: "保存失败，请重试。" });
+          }
         },
-        this,
-      ),
-    );
+      });
+    },
   },
-
-  savePoster() {
-    if (!this.data.posterPath) return;
-    wx.saveImageToPhotosAlbum({
-      filePath: this.data.posterPath,
-      success: () => wx.showToast({ title: "海报已保存" }),
-      fail: () =>
-        wx.showToast({ title: "保存失败，请检查相册权限", icon: "none" }),
-    });
-  },
-});
+  "推广获客",
+);

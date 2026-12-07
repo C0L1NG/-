@@ -9,7 +9,7 @@ from ..errors import APIError
 from ..models import PaymentInbox, ReconciliationCase, WorkerHealth
 from ..operations import health_state
 from ..presentation import iso_utc
-from ..security import current_admin_id
+from ..security import Identity, current_admin_id, current_admin_identity, verify_write_identity
 
 router = APIRouter(prefix="/api/admin", tags=["operations"])
 
@@ -112,16 +112,19 @@ async def audit_cases(
 
 
 @router.post("/reconciliation-cases/{case_id}/acknowledge", response_model=AuditCase)
-async def acknowledge(case_id: str, request: Request, admin: uuid.UUID = Depends(current_admin_id)):
+async def acknowledge(
+    case_id: str, request: Request, admin: Identity = Depends(current_admin_identity)
+):
     async with request.app.state.session_factory() as session:
         async with session.begin():
+            await verify_write_identity(session, admin)
             item = await session.scalar(
                 select(ReconciliationCase).where(ReconciliationCase.id == case_id).with_for_update()
             )
             if item is None:
                 raise APIError(404, "RECONCILIATION_CASE_NOT_FOUND")
-            if item.status == "acknowledged" and item.acknowledged_by != admin:
+            if item.status == "acknowledged" and item.acknowledged_by != admin.user_id:
                 raise APIError(409, "RECONCILIATION_CASE_ALREADY_CLAIMED")
             if item.status != "resolved":
-                item.status, item.acknowledged_by = "acknowledged", admin
+                item.status, item.acknowledged_by = "acknowledged", admin.user_id
             return case_json(item)

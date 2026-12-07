@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { useEffect, useState } from "react";
 import { apiPost } from "@/lib/api";
 import { adminGet } from "@/lib/admin-api";
@@ -26,6 +27,7 @@ export function AdminTreasury({
   refreshKey?: number;
   onComplete?: () => void;
 }) {
+  const { t } = useWorkspaceLanguage();
   const [details, setDetails] = useState<PayoutDetails | null>(null);
   const [copied, setCopied] = useState(false);
   const [selected, setSelected] = useState<WithdrawalData | null>(null);
@@ -195,20 +197,20 @@ export function AdminTreasury({
   return (
     <section
       id="funds"
-      className="scroll-mt-24 rounded-xl border border-white/10 bg-[var(--console-surface)] p-5 sm:p-6"
+      className="scroll-mt-24 rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] p-5 sm:p-6"
     >
-      <h2 className="text-xl font-bold">资金执行与提现审核</h2>
+      <h2 className="text-xl font-bold">{t("资金执行与提现审核")}</h2>
       <p className="mt-2 text-sm text-[var(--console-muted)]">
-        操作留痕 · 渠道付款需核对真实流水后确认
+        {t("操作留痕 · 渠道付款需核对真实流水后确认")}
       </p>
       <SystemHealthPanel demo={demo} refreshKey={refreshKey} />
       <div className="my-5 flex flex-wrap gap-3">
         {(
           [
-            ["review", "提现审核"],
-            ["withdraw", "商户提现"],
-            ["account", "商户收款账户"],
-            ["events", "支付恢复"],
+            ["review", t("提现审核")],
+            ["withdraw", t("商户提现")],
+            ["account", t("商户收款账户")],
+            ["events", t("支付恢复")],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -218,10 +220,10 @@ export function AdminTreasury({
               "rounded-full px-4 py-2 text-sm " +
               (tab === value
                 ? "bg-[var(--action-bg)] font-bold text-[var(--action-text)]"
-                : "bg-white/5 text-[var(--console-muted)]")
+                : "bg-[var(--console-raised)] text-[var(--console-muted)]")
             }
           >
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
@@ -254,7 +256,9 @@ export function AdminTreasury({
           />
           {demo ? (
             <p className="mt-5 rounded-lg bg-[var(--console-bg)] p-4 text-sm text-[var(--console-text)]">
-              演示：林默的银行卡收款凭据待核验。展示账户状态，操作不提交。
+              {t(
+                "演示：林默的银行卡收款凭据待核验。展示账户状态，操作不提交。",
+              )}
             </p>
           ) : (
             <PayoutVerification
@@ -266,7 +270,7 @@ export function AdminTreasury({
       ) : demo ? (
         <div className="space-y-3">
           <p className="text-sm text-[var(--console-muted)]">
-            虚构待办 · 演示操作不提交付款
+            {t("虚构待办 · 演示操作不提交付款")}
           </p>
           {demoWithdrawals
             .filter((item) => !status || item.status === status)
@@ -279,11 +283,11 @@ export function AdminTreasury({
                   <strong className="font-mono text-[var(--positive)]">
                     {displayAmount(item.amount)}
                   </strong>
-                  <span>{labels[item.status]}</span>
+                  <span>{t(labels[item.status])}</span>
                 </div>
                 <p className="mt-2 text-[var(--console-muted)]">
                   {item.userName} ·{" "}
-                  {item.accountScope === "platform" ? "商户" : "代理"}
+                  {item.accountScope === "platform" ? t("商户") : t("代理")}
                 </p>
                 <p className="mt-1 break-all font-mono text-xs text-[var(--console-muted)]">
                   {item.id}
@@ -294,37 +298,39 @@ export function AdminTreasury({
       ) : (
         <>
           <label className="mb-4 flex flex-wrap items-center gap-3 text-sm text-[var(--console-muted)]">
-            提现状态
+            {t("提现状态")}
             <select
-              aria-label="筛选提现状态"
+              aria-label={t("筛选提现状态")}
               value={status}
               onChange={(event) => {
                 setStatus(event.target.value as typeof status);
                 setPage(1);
               }}
-              className="min-h-11 rounded-full border border-white/10 bg-[var(--console-bg)] px-4 text-[var(--console-text)]"
+              className="min-h-11 rounded-full border border-[var(--console-line)] bg-[var(--console-bg)] px-4 text-[var(--console-text)]"
             >
-              <option value="">全部</option>
+              <option value="">{t("全部")}</option>
               {Object.entries(labels).map(([value, label]) => (
                 <option key={value} value={value}>
-                  {label}
+                  {t(label)}
                 </option>
               ))}
             </select>
           </label>
           {error && (
             <p role="alert" className="mb-4 text-sm text-[var(--negative)]">
-              {error}
+              {t(error)}
               <button
                 className="ml-3"
                 onClick={() => setRevision((x) => x + 1)}
               >
-                重试
+                {t("重试")}
               </button>
             </p>
           )}
           {loading ? (
-            <p className="text-sm text-[var(--console-muted)]">正在加载…</p>
+            <p className="text-sm text-[var(--console-muted)]">
+              {t("正在加载…")}
+            </p>
           ) : (
             !error && (
               <>
@@ -339,11 +345,13 @@ export function AdminTreasury({
                           {displayAmount(item.amount)}
                         </strong>
                         <span className="ml-3 text-sm">
-                          {item.accountScope === "platform" ? "商户" : "代理"} ·{" "}
-                          {labels[item.status]}
+                          {item.accountScope === "platform"
+                            ? t("商户")
+                            : t("代理")}{" "}
+                          · {t(labels[item.status])}
                         </span>
                         <span className="mt-1 block font-mono text-xs text-[var(--console-muted)]">
-                          {item.userName || "未命名账户"} ·{" "}
+                          {item.userName || t("未命名账户")} ·{" "}
                           {item.createdAt.slice(0, 16)}
                         </span>
                       </span>
@@ -352,14 +360,14 @@ export function AdminTreasury({
                           disabled={Boolean(busy)}
                           onClick={() => viewDetails(item)}
                         >
-                          查看付款账户
+                          {t("查看付款账户")}
                         </button>
                         {item.status === "pending" && (
                           <button
                             disabled={Boolean(busy)}
                             onClick={() => viewDetails(item, "start")}
                           >
-                            进入付款处理
+                            {t("进入付款处理")}
                           </button>
                         )}
                         {item.status === "processing" && (
@@ -368,7 +376,7 @@ export function AdminTreasury({
                             onClick={() => viewDetails(item, "confirm")}
                             className="text-[var(--positive)]"
                           >
-                            核对成功流水
+                            {t("核对成功流水")}
                           </button>
                         )}
                         {["pending", "processing"].includes(item.status) && (
@@ -376,7 +384,7 @@ export function AdminTreasury({
                             disabled={Boolean(busy)}
                             onClick={() => viewDetails(item, "reject")}
                           >
-                            驳回 / 确认失败
+                            {t("驳回 / 确认失败")}
                           </button>
                         )}
                       </div>
@@ -385,7 +393,7 @@ export function AdminTreasury({
                 </div>
                 {!items.length && (
                   <p className="text-sm text-[var(--console-muted)]">
-                    暂无提现申请
+                    {t("暂无提现申请")}
                   </p>
                 )}
                 <div className="mt-4 flex justify-end gap-4 text-sm">
@@ -393,7 +401,7 @@ export function AdminTreasury({
                     disabled={page === 1}
                     onClick={() => setPage((x) => x - 1)}
                   >
-                    上一页
+                    {t("上一页")}
                   </button>
                   <span>
                     {page} / {Math.max(1, Math.ceil(total / 20))}
@@ -402,7 +410,7 @@ export function AdminTreasury({
                     disabled={page * 20 >= total}
                     onClick={() => setPage((x) => x + 1)}
                   >
-                    下一页
+                    {t("下一页")}
                   </button>
                 </div>
               </>
@@ -411,50 +419,56 @@ export function AdminTreasury({
         </>
       )}
       {details && (
-        <Sheet title="核对付款账户" onClose={() => setDetails(null)}>
+        <Sheet title={t("核对付款账户")} onClose={() => setDetails(null)}>
           <div className="space-y-4 text-[var(--console-text)]">
             <p className="font-mono text-2xl text-[var(--positive)]">
               {displayAmount(details.amount)}
             </p>
-            <p>
-              {details.ownerName} ·{" "}
-              {details.claimantName
-                ? `处理人：${details.claimantName}`
-                : "尚未领取"}
-            </p>
-            <p>
-              {details.accountLabel} · {details.provider}
-            </p>
-            <p className="break-all rounded-lg bg-white/5 p-4 font-mono text-sm">
-              {details.accountReference.slice(0, 6)}••••
-              {details.accountReference.slice(-4)}
-            </p>
-            <p className="rounded-lg bg-white/5 p-4 text-sm">
-              冻结 {displayAmount(details.frozenBalance)} · 退款待追回{" "}
-              {displayAmount(details.debtBalance)}
+            <div className="space-y-2 rounded-lg bg-[var(--console-raised)] p-4 text-sm">
+              <p className="font-semibold">{details.ownerName}</p>
+              <p>
+                {details.accountLabel} ·{" "}
+                <span className="font-mono">
+                  ••••{details.accountReference.slice(-4)}
+                </span>
+              </p>
+              <p className="text-[var(--console-muted)]">
+                {details.claimantName
+                  ? t("处理人：") + " " + details.claimantName
+                  : t("尚未领取")}
+              </p>
+            </div>
+            <p className="rounded-lg bg-[var(--console-raised)] p-4 text-sm">
+              {t("冻结")} {displayAmount(details.frozenBalance)}{" "}
+              {t("· 退款待追回")} {displayAmount(details.debtBalance)}
               {details.payoutBlocked && (
                 <span className="mt-2 block text-[var(--positive)]">
-                  存在钱包风险，禁止发起新付款。处理中必须先核查渠道结果。
+                  {t(
+                    "存在钱包风险，禁止发起新付款。处理中必须先核查渠道结果。",
+                  )}
                 </span>
               )}
             </p>
             <button
-              className="rounded-full bg-white/5 px-4 py-2 text-sm"
+              className="rounded-full bg-[var(--console-raised)] px-4 py-2 text-sm"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(details.accountReference);
                   setCopied(true);
                 } catch {
-                  setError("无法复制，请允许剪贴板权限后重试");
+                  setError(t("无法复制，请允许剪贴板权限后重试"));
                 }
               }}
             >
-              {copied ? "已复制付款账户" : "复制完整付款账户"}
+              {copied ? t("已复制付款账户") : t("复制完整付款账户")}
             </button>
             <p className="text-sm leading-6 text-[var(--console-muted)]">
-              提现单：{details.withdrawalId}
+              {t("提现单：")}
+              {details.withdrawalId}
               <br />
-              在付款渠道核对账户并使用提现单号作为幂等业务单号。只有渠道明确成功才能确认入账；状态未知时保持处理中，先查询渠道结果。
+              {t(
+                "在付款渠道核对账户并使用提现单号作为幂等业务单号。只有渠道明确成功才能确认入账；状态未知时保持处理中，先查询渠道结果。",
+              )}
             </p>
             {selected &&
               ["pending", "processing"].includes(selected.status) && (
@@ -478,63 +492,63 @@ export function AdminTreasury({
                           "rounded-full px-4 py-2 text-sm " +
                           (action === value
                             ? "bg-[var(--action-bg)] text-[var(--action-text)]"
-                            : "bg-white/5")
+                            : "bg-[var(--console-raised)]")
                         }
                       >
                         {value === "start"
-                          ? "领取付款"
+                          ? t("领取付款")
                           : value === "confirm"
-                            ? "确认成功"
-                            : "驳回 / 确认失败"}
+                            ? t("确认成功")
+                            : t("驳回 / 确认失败")}
                       </button>
                     ))}
                   </div>
                   {action === "confirm" && (
                     <label className="block text-sm">
-                      渠道成功流水号
+                      {t("渠道成功流水号")}
                       <input
                         required
                         minLength={8}
                         maxLength={128}
                         value={reference}
                         onChange={(e) => setReference(e.target.value)}
-                        className="mt-2 w-full rounded-xl bg-white/5 p-3"
+                        className="mt-2 w-full rounded-xl bg-[var(--console-raised)] p-3"
                       />
                     </label>
                   )}
                   {action === "reject" && (
                     <label className="block text-sm">
-                      驳回原因
+                      {t("驳回原因")}
                       <textarea
                         required
                         maxLength={256}
                         value={reason}
                         onChange={(e) => setReason(e.target.value)}
-                        className="mt-2 w-full rounded-xl bg-white/5 p-3"
+                        className="mt-2 w-full rounded-xl bg-[var(--console-raised)] p-3"
                       />
                     </label>
                   )}
                   {action === "reject" && selected.status === "processing" && (
                     <label className="block text-sm">
-                      已核对的渠道失败凭据
+                      {t("已核对的渠道失败凭据")}
                       <input
                         required
                         minLength={8}
                         maxLength={128}
                         value={failure}
                         onChange={(e) => setFailure(e.target.value)}
-                        className="mt-2 w-full rounded-xl bg-white/5 p-3"
+                        className="mt-2 w-full rounded-xl bg-[var(--console-raised)] p-3"
                       />
                     </label>
                   )}
                   {!details.canReview && (
                     <p className="text-sm text-[var(--positive)]">
-                      该提现由其他管理员处理，请联系当前处理人核查。
+                      {t("该提现由其他管理员处理，请联系当前处理人核查。")}
                     </p>
                   )}
                   {error && (
                     <p role="alert" className="text-sm text-[var(--negative)]">
-                      {error}
+                      {t(error)}
                     </p>
                   )}
                   <button
@@ -546,10 +560,10 @@ export function AdminTreasury({
                     className="w-full rounded-full bg-[var(--action-bg)] px-5 py-3 font-bold text-[var(--action-text)] disabled:opacity-40"
                   >
                     {busy
-                      ? "正在保存…"
+                      ? t("正在保存…")
                       : action === "start"
-                        ? "领取并进入付款处理"
-                        : "保存已核对结果"}
+                        ? t("领取并进入付款处理")
+                        : t("保存已核对结果")}
                   </button>
                 </form>
               )}
@@ -558,10 +572,10 @@ export function AdminTreasury({
                 <p key={entry.version}>
                   {entry.createdAt.slice(0, 16)} · {entry.actorName} ·{" "}
                   {entry.action === "start"
-                    ? "领取"
+                    ? t("领取")
                     : entry.action === "confirm"
-                      ? "确认成功"
-                      : "驳回"}
+                      ? t("确认成功")
+                      : t("驳回")}
                   {entry.reason ? ` · ${entry.reason}` : ""}
                 </p>
               ))}

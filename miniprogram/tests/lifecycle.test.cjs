@@ -6,14 +6,24 @@ const path = require("node:path");
 const base = path.resolve(__dirname, "..");
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-function appWith(api) {
+function appWith(api, storage = {}) {
   let app;
   vm.runInNewContext(fs.readFileSync(path.join(base, "app.js"), "utf8"), {
     require: () => api,
     App(value) {
       app = value;
     },
-    wx: { showToast() {} },
+    wx: {
+      showToast() {},
+      showModal: ({ success }) => success({ confirm: true }),
+      getStorageSync: (key) => storage[key],
+      setStorageSync: (key, value) => {
+        storage[key] = value;
+      },
+      removeStorageSync: (key) => {
+        delete storage[key];
+      },
+    },
     decodeURIComponent,
     Promise,
   });
@@ -132,7 +142,14 @@ test("team and ledger retain the 101st record through pagination", async () => {
     vm.runInNewContext(
       fs.readFileSync(path.join(base, `pages/${resource}/index.js`), "utf8"),
       {
-        require: () => pager,
+        require: (name) =>
+          name.endsWith("/locale")
+            ? {
+                localizedPage(value) {
+                  page = value;
+                },
+              }
+            : pager,
         Page(value) {
           page = value;
         },
@@ -216,4 +233,102 @@ test("both native projects have parseable JavaScript and complete page files", (
     }
     check(folder);
   }
+});
+
+test("ledger refresh replaces loaded pages without resetting the active filter", async () => {
+  const module = { exports: {} };
+  const paths = [];
+  const items = (ids) => ids.map((id) => ({ id, commissionAmount: "1.00" }));
+  vm.runInNewContext(
+    fs.readFileSync(path.join(base, "services/pager.js"), "utf8"),
+    {
+      module,
+      require: () => ({
+        request: async (url) => {
+          paths.push(url);
+          const page = paths.length;
+          return {
+            page,
+            total: 4,
+            totalPages: 2,
+            items: items(page === 1 ? ["new", "old1"] : ["old2", "old3"]),
+          };
+        },
+      }),
+    },
+  );
+  const ledger = {
+    data: {
+      page: 2,
+      role: "PARENT",
+      items: items(["old1", "old2", "old3", "old4"]),
+    },
+    setData(values) {
+      Object.assign(this.data, values);
+    },
+  };
+  await module.exports.refreshLoaded(
+    ledger,
+    (page) => "/activity?page=" + page + "&roleType=" + ledger.data.role,
+  );
+  assert.deepEqual(paths, [
+    "/activity?page=1&roleType=PARENT",
+    "/activity?page=2&roleType=PARENT",
+  ]);
+  assert.equal(
+    ledger.data.items.map((item) => item.id).join(","),
+    "new,old1,old2,old3",
+  );
+  assert.equal(ledger.data.role, "PARENT");
+});
+
+test("failed scan retries the original referral across restart and lost response", async () => {
+  const storage = {};
+  const calls = [];
+  const failures = [new Error("offline"), new Error("response lost")];
+  const api = {
+    async login(referral) {
+      calls.push(referral);
+      if (failures.length) throw failures.shift();
+      return { agent: { id: "new-user" } };
+    },
+    translate: (text) => text,
+    feedback: (text) => text,
+  };
+  const original = appWith(api, storage);
+  original.onLaunch({ query: { scene: "r=ROOT01" } });
+  await assert.rejects(original.ready);
+  const restarted = appWith(api, storage);
+  restarted.onLaunch({});
+  await assert.rejects(restarted.ready);
+  await restarted.authenticate();
+  assert.deepEqual(calls, ["ROOT01", "ROOT01", "ROOT01"]);
+  assert.equal(restarted.globalData.authenticated, true);
+  assert.equal(restarted.globalData.pendingReferral, "");
+  restarted.onShow({ query: { scene: "r=ROOT01" } });
+  await restarted.ready;
+  assert.equal(calls.length, 3);
+});
+
+test("explicitly declining the scan unblocks a rejected invitation", async () => {
+  const storage = {};
+  const calls = [];
+  const app = appWith(
+    {
+      async login(referral) {
+        calls.push(referral);
+        if (referral) throw new Error("invalid referral");
+        return {};
+      },
+      feedback: (text) => text,
+      translate: (text) => text,
+    },
+    storage,
+  );
+  app.onLaunch({ query: { ref: "INVALID" } });
+  await assert.rejects(app.ready);
+  app.abandonReferral((referral) => app.authenticate(referral));
+  await app.ready;
+  assert.deepEqual(calls, ["INVALID", ""]);
+  assert.equal(storage.folio_pending_referral, undefined);
 });

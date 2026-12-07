@@ -1,20 +1,21 @@
+@import "./studio-theme.css";
 /* Studio Admin default theme and Crypto chart colors. */
 :root {
   color-scheme: light;
-  --bg: oklch(1 0 0);
-  --panel: oklch(1 0 0);
-  --sidebar: oklch(.985 0 0);
-  --surface: oklch(.97 0 0);
-  --ink: oklch(.145 0 0);
-  --soft: oklch(.52 0 0);
-  --primary: oklch(.205 0 0);
-  --on-primary: oklch(.985 0 0);
-  --line: oklch(.922 0 0);
-  --blue: oklch(.623 .214 259.815);
-  --violet: oklch(.702 .183 293.541);
-  --amber: oklch(.828 .189 84.429);
-  --teal: oklch(.6 .118 184.704);
-  --gain-text: oklch(.511 .096 186.391);
+  --bg: var(--studio-bg);
+  --panel: var(--studio-surface);
+  --sidebar: var(--studio-sidebar);
+  --surface: var(--studio-raised);
+  --ink: var(--studio-ink);
+  --soft: var(--studio-muted);
+  --primary: var(--studio-primary);
+  --on-primary: var(--studio-on-primary);
+  --line: var(--studio-line);
+  --blue: var(--studio-blue);
+  --violet: var(--studio-violet);
+  --amber: var(--studio-amber);
+  --teal: var(--studio-teal);
+  --gain-text: var(--studio-gain);
   font-family:Inter,"Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif;
   font-synthesis:none;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;
 }
@@ -28,3 +29,11 @@
 @media(min-width:680px){.agent-tabs{bottom:14px;border:1px solid var(--line);border-radius:18px;width:min(410px,100%)}}
 @media(max-width:740px){.owner-tabs{display:flex;width:100%;max-width:none}.shell .content{padding-bottom:calc(90px + env(safe-area-inset-bottom))}.top{gap:6px}.top>div{gap:5px}.top>span>b,.top>span>i{display:none}.mobile-switch{gap:4px}.stat strong{overflow-wrap:anywhere}.stats .stat-label{flex-wrap:wrap}}
 .referral-heading{display:flex;align-items:center;gap:10px}.referral-heading svg,.settings-row>svg:first-child{width:32px;height:32px;padding:7px;border-radius:9px;background:#eff6ff;color:#2563eb}.settings-row:nth-of-type(2)>svg:first-child{background:#f5f3ff;color:#7c3aed}.settings-row:last-child>svg:first-child{background:#fffbeb;color:#a16207}.profile-box .invite{padding:14px 16px;border:1px solid #dbeafe;border-radius:12px;color:#1d4ed8;background:#eff6ff;letter-spacing:.01em}
+
+.card-balances { position: relative; display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 10px 0; font-size: 12px; }
+.card-balances b { display: block; margin-top: 3px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.feed-row .negative, .modal-balance.negative { color: var(--danger, #a22638); }
+.ring { width: 132px; height: 132px; }
+.ring b { font-size: 14px; letter-spacing: -.025em; }
+.ring > div > span, .legend b span { font-size: 11px; color: var(--soft); }
+.legend b span { display: inline-block; min-width: 42px; text-align: right; margin-left: 3px; }

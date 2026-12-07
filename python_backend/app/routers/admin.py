@@ -1,6 +1,7 @@
 import math
 import uuid
 from datetime import date
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -17,17 +18,27 @@ from ..models import (
     CommissionRole,
     Order,
     PlatformCommissionLog,
+    Refund,
     User,
     UserRole,
     Wallet,
+    WalletMovement,
 )
 from ..periods import OverviewPeriod, period_range
 from ..presentation import iso_utc, percent
 from ..queries.admin_metrics import overview_totals
 from ..queries.admin_network import network_page
 from ..queries.admin_tree import load_admin_tree
-from ..queries.audit_period import audit_period_filters, audit_window
-from ..schemas import AdminOverview, AgentDetail, AuditPage, NetworkPage, TeamTree
+from ..queries.audit_period import audit_activity_at, audit_period_filters, audit_window
+from ..schemas import (
+    AdminOverview,
+    AgentDetail,
+    AuditDetailPage,
+    AuditPage,
+    NetworkDetailPage,
+    NetworkPage,
+    TeamTree,
+)
 from ..security import current_admin_id
 from ..validation import admin_query
 
@@ -53,7 +64,9 @@ async def team_tree(
 
 
 @router.get("/team-network", response_model=NetworkPage)
+@router.get("/team-network/details", response_model=NetworkDetailPage)
 async def team_network(
+    request: Request,
     period: Literal["all", "month"] = "all",
     parentId: uuid.UUID | None = None,
     page: int = Query(1, ge=1, le=10000),
@@ -62,7 +75,15 @@ async def team_network(
     _admin: uuid.UUID = Depends(current_admin_id),
     session: AsyncSession = Depends(get_session),
 ):
-    return await network_page(session, parentId, page, pageSize, period_range(period), q)
+    return await network_page(
+        session,
+        parentId,
+        page,
+        pageSize,
+        period_range(period),
+        q,
+        detailed=request.url.path.endswith("/details"),
+    )
 
 
 @router.get("/agents/{agentId}", response_model=AgentDetail)
@@ -81,6 +102,8 @@ async def agent_detail(
     if row is None:
         raise APIError(404, "AGENT_NOT_FOUND")
     agent, wallet = row
+    if wallet is None:
+        raise APIError(409, "WALLET_NOT_FOUND", "Agent wallet is missing")
     child_count = (
         await session.scalar(
             select(func.count()).select_from(User).where(User.parent_id == agent.id)
@@ -98,9 +121,9 @@ async def agent_detail(
         "parentId": str(agent.parent_id) if agent.parent_id else None,
         "displayName": agent.display_name if agent.display_name is not None else "未命名代理",
         "referralCode": agent.referral_code,
-        "balance": money(wallet.balance if wallet else None),
-        "frozenBalance": money(wallet.frozen_balance if wallet else None),
-        "totalEarned": money(wallet.total_earned if wallet else None),
+        "balance": money(wallet.balance),
+        "frozenBalance": money(wallet.frozen_balance),
+        "totalEarned": money(wallet.total_earned),
         "directAgentCount": child_count,
         "orderCount": order_count,
     }
@@ -117,6 +140,29 @@ async def audit(
     _admin_id: uuid.UUID = Depends(current_admin_id),
     session: AsyncSession = Depends(get_session),
 ):
+    return await audit_page(session, page, pageSize, period, q, from_date, to)
+
+
+@router.get("/commission-audit/details", response_model=AuditDetailPage)
+async def audit_details(
+    page: int = Query(1, ge=1),
+    pageSize: int = Query(20, ge=1, le=100),
+    period: Literal["all", "month"] = "all",
+    q: str | None = Query(None, max_length=80),
+    from_date: Annotated[date | None, Query(alias="from")] = None,
+    to: date | None = None,
+    _admin_id: uuid.UUID = Depends(current_admin_id),
+    session: AsyncSession = Depends(get_session),
+    sort: Literal["created", "activity"] = "created",
+):
+    return await audit_page(
+        session, page, pageSize, period, q, from_date, to, detailed=True, sort=sort
+    )
+
+
+async def audit_page(
+    session, page, pageSize, period, q, from_date, to, *, detailed=False, sort="created"
+):
     window = audit_window(period, from_date, to)
     filters = audit_period_filters(window)
     text = q.strip() if q else ""
@@ -128,8 +174,9 @@ async def audit(
                 User.display_name.ilike(f"%{escaped}%", escape="\\"),
             )
         )
+    activity = (audit_activity_at(window) if detailed else Order.created_at).label("activity_at")
     base = (
-        select(Order, User.id, User.display_name)
+        select(Order, User.id, User.display_name, activity)
         .join(User, User.id == Order.promoter_id)
         .where(*filters)
     )
@@ -144,14 +191,18 @@ async def audit(
     )
     rows = (
         await session.execute(
-            base.order_by(Order.created_at.desc(), Order.id.desc())
+            base.order_by(
+                (activity if sort == "activity" else Order.created_at).desc(), Order.id.desc()
+            )
             .offset((page - 1) * pageSize)
             .limit(pageSize)
         )
     ).all()
-    ids = [order.id for order, _, _ in rows]
+    ids = [order.id for order, _, _, _ in rows]
     platforms = {}
     allocations: dict[uuid.UUID, dict[CommissionRole, dict]] = {}
+    reversals: dict[tuple[str, str], Decimal] = {}
+    refunds = {}
     if ids:
         platforms = {
             log.order_id: log
@@ -175,6 +226,62 @@ async def audit(
                 "ratePercent": percent(log.rate),
                 "amount": money(log.commission_amount),
             }
+        if detailed:
+            refunds = dict(
+                (
+                    await session.execute(
+                        select(Refund.order_id, Refund.created_at).where(Refund.order_id.in_(ids))
+                    )
+                ).all()
+            )
+            reversed_rows = await session.execute(
+                select(
+                    WalletMovement.business_id,
+                    WalletMovement.account_key,
+                    WalletMovement.earned_delta,
+                ).where(
+                    WalletMovement.business_id.in_([str(order_id) for order_id in ids]),
+                    WalletMovement.kind == "refund",
+                )
+            )
+            reversals = {
+                (order_id, account): amount for order_id, account, amount in reversed_rows.all()
+            }
+
+    def included(at):
+        return at is not None and (window is None or window[0] <= at < window[1])
+
+    def audit_amounts(order_id):
+        roles = allocations.get(order_id, {})
+        promoter = roles.get(CommissionRole.PROMOTER, {})
+        mentor = roles.get(CommissionRole.PARENT, {})
+        amounts = {
+            "platform": platforms[order_id].commission_amount if order_id in platforms else 0,
+            "promoter": Decimal(promoter.get("amount", "0")),
+            "mentor": Decimal(mentor.get("amount", "0")),
+        }
+        delta = {
+            label: reversals.get((str(order_id), account), Decimal(0))
+            for label, account in (
+                ("platform", "platform"),
+                ("promoter", promoter.get("recipientId", "")),
+                ("mentor", mentor.get("recipientId", "")),
+            )
+        }
+        settled_at = platforms[order_id].created_at if order_id in platforms else None
+        refunded_at = refunds.get(order_id)
+        period_credit = {k: v if included(settled_at) else 0 for k, v in amounts.items()}
+        period_reversal = {k: v if included(refunded_at) else 0 for k, v in delta.items()}
+        return {
+            "settlementAt": iso_utc(settled_at) if settled_at else None,
+            "refundAt": iso_utc(refunded_at) if refunded_at else None,
+            "periodCredit": {k: money(v) for k, v in period_credit.items()},
+            "periodReversal": {k: money(v) for k, v in period_reversal.items()},
+            "periodNet": {k: money(v + period_reversal[k]) for k, v in period_credit.items()},
+            "reversal": {k: money(v) for k, v in delta.items()} if any(delta.values()) else None,
+            "net": {k: money(value + delta[k]) for k, value in amounts.items()},
+        }
+
     return {
         "page": page,
         "pageSize": pageSize,
@@ -200,8 +307,13 @@ async def audit(
                 else None,
                 "promoterCommission": allocations.get(order.id, {}).get(CommissionRole.PROMOTER),
                 "mentorCommission": allocations.get(order.id, {}).get(CommissionRole.PARENT),
+                **(
+                    {"activityAt": iso_utc(activity_at), **audit_amounts(order.id)}
+                    if detailed
+                    else {}
+                ),
             }
-            for order, promoter_id, promoter_name in rows
+            for order, promoter_id, promoter_name, activity_at in rows
         ],
     }
 

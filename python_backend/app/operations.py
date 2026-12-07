@@ -66,11 +66,10 @@ async def persist_reconciliation(factory, issues, observed_at=None):
 
 
 def health_state(item, max_age):
+    if item is not None and item.last_error:
+        return "degraded"
     if item is None or item.last_success_at is None:
         return "unavailable"
-    if (
-        item.last_error
-        or (datetime.now(timezone.utc) - item.last_success_at).total_seconds() > max_age
-    ):
+    if (datetime.now(timezone.utc) - item.last_success_at).total_seconds() > max_age:
         return "degraded"
     return "healthy"

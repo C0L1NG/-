@@ -1,0 +1,5 @@
+refund_before_order ORDER_NOT_FOUND
+early_refund_probe {"paidResult": {"status": "settled", "orderId": "a513ddb2-5cef-4cd0-819c-371ec6af6610", "platformAmount": "30.00", "bonusPool": "70.00", "promoterAmount": "70.00", "parentAmount": null}, "balance": "70.00", "refundPending": false, "refundInboxStatus": "failed"}
+withdrawal_with_unprocessed_refund pending 70
+concurrent_order_probe [{"orderId": "f3feaa65-c394-4a19-8f19-6d523659904e", "status": "pending"}, {"error": "IntegrityError", "code": "gkpj"}]
+rejected_account_probe {"summary": {"pendingWithdrawals": 1, "processingWithdrawals": 0, "failedPaymentEvents": 1, "pendingPaymentEvents": 0, "unverifiedAccounts": 1}, "actualPending": 0}

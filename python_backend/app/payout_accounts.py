@@ -1,14 +1,19 @@
 """Versioned account identities. Existing withdrawals retain their original account."""
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from .errors import APIError
 from .models import PayoutAccount, User
+from .security import verify_write_identity
 
 
-async def save_payout_account(owner, provider, vault_reference, label, session_factory):
+async def save_payout_account(
+    owner, provider, vault_reference, label, session_factory, *, identity=None
+):
     async with session_factory() as session:
         async with session.begin():
+            if identity is not None:
+                await verify_write_identity(session, identity)
             user = await session.scalar(select(User).where(User.id == owner).with_for_update())
             if provider == "wechat":
                 if not user.wechat_open_id:
@@ -58,12 +63,23 @@ async def save_payout_account(owner, provider, vault_reference, label, session_f
             return account
 
 
-async def decide_payout_account(account_id, admin, reference, session_factory, *, rejection=None):
+async def decide_payout_account(
+    account_id, admin, reference, session_factory, *, rejection=None, identity=None
+):
+    reference = reference.strip() if reference is not None else None
+    if rejection is not None:
+        rejection = rejection.strip()
+        if not 1 <= len(rejection) <= 256:
+            raise APIError(400, "REJECTION_REASON_REQUIRED")
+    elif not (reference and 8 <= len(reference) <= 128):
+        raise APIError(400, "VERIFICATION_REFERENCE_REQUIRED")
     async with session_factory() as session:
         async with session.begin():
             item = await session.get(PayoutAccount, account_id)
             if item is None:
                 raise APIError(404, "PAYOUT_ACCOUNT_NOT_FOUND")
+            if identity is not None:
+                await verify_write_identity(session, identity, (item.user_id,))
             # All account creation/decisions serialize on the owner, then account.
             await session.scalar(select(User).where(User.id == item.user_id).with_for_update())
             account = await session.scalar(
@@ -83,6 +99,7 @@ async def decide_payout_account(account_id, admin, reference, session_factory, *
             if rejection:
                 account.status, account.rejection_reason = "rejected", rejection
                 account.verified_by = admin
+                account.decided_at = func.now()
                 return account
             active = await session.scalar(
                 select(PayoutAccount).where(
@@ -116,9 +133,11 @@ async def decide_payout_account(account_id, admin, reference, session_factory, *
                     status="rejected",
                     rejection_reason="其他账户已核验生效，请重新提交变更",
                     verified_by=admin,
+                    decided_at=func.now(),
                 )
             )
             account.status, account.verified = "active", True
             account.verified_by, account.verification_reference = admin, reference
+            account.decided_at = func.now()
             await session.flush()
             return account

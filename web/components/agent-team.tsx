@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import Link from "next/link";
 import { ArrowLeft, Search } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -18,6 +19,7 @@ export function TeamMemberRow({
   hidden: boolean;
   onClick?: () => void;
 }) {
+  const { t } = useWorkspaceLanguage();
   const content = (
     <>
       <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--agent-soft)] text-sm font-bold">
@@ -34,7 +36,7 @@ export function TeamMemberRow({
       <span className="min-w-0 flex-1">
         <strong className="block truncate text-sm">{member.displayName}</strong>
         <span className="mt-1 block text-xs text-[var(--agent-muted)]">
-          {member.joinedAt.slice(0, 10)} 加入
+          {member.joinedAt.slice(0, 10)} {t("加入")}
         </span>
       </span>
       <span className="text-right">
@@ -42,7 +44,7 @@ export function TeamMemberRow({
           {displayAmount(member.contributionCommission, hidden)}
         </strong>
         <span className="mt-1 block text-xs text-[var(--agent-muted)]">
-          累计贡献
+          {t("累计贡献")}
         </span>
       </span>
     </>
@@ -65,6 +67,7 @@ export function TeamMemberRow({
 }
 
 export function AgentTeam() {
+  const { t } = useWorkspaceLanguage();
   const { demo, demoData, overview, hidden, revision, refresh, updatedAt } =
     useAgent();
   const [query, setQuery] = useState("");
@@ -127,12 +130,11 @@ export function AgentTeam() {
         className="mb-4 inline-flex min-h-11 items-center gap-2 text-sm text-[var(--agent-muted)]"
       >
         <ArrowLeft size={16} />
-        返回进展
+        {t("返回进展")}
       </Link>
       <PageHeading
-        eyebrow="Your people"
-        title="我的直属团队"
-        subtitle="查看全部伙伴，以及他们带来的累计净佣金。"
+        title={t("我的直属团队")}
+        subtitle={t("查看全部伙伴，以及他们带来的累计净佣金。")}
       />
       <RefreshStatus
         demo={demo}
@@ -143,8 +145,8 @@ export function AgentTeam() {
       <label className={panel + " my-4 flex items-center gap-2 px-4"}>
         <Search size={17} className="text-[var(--agent-muted)]" />
         <input
-          aria-label="搜索直属伙伴"
-          placeholder="搜索昵称"
+          aria-label={t("搜索直属伙伴")}
+          placeholder={t("搜索昵称")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           maxLength={80}
@@ -152,8 +154,8 @@ export function AgentTeam() {
         />
       </label>
       <p className="mb-3 text-xs text-[var(--agent-muted)]">
-        {data?.total ?? overview?.directAgentCount ?? 0} 位伙伴 ·
-        只展示本人直属成员
+        {data?.total ?? overview?.directAgentCount ?? 0}{" "}
+        {t("位伙伴 · 只展示本人直属成员")}
       </p>
       <div className={panel + " overflow-hidden"}>
         {error ? (
@@ -163,7 +165,7 @@ export function AgentTeam() {
               className="ml-2 text-[var(--agent-accent-text)]"
               onClick={refresh}
             >
-              重试
+              {t("重试")}
             </button>
           </p>
         ) : loading ? (
@@ -184,10 +186,10 @@ export function AgentTeam() {
         ) : (
           <p className="p-6 text-sm leading-6 text-[var(--agent-muted)]">
             {overview?.currentCommissionRatePercent === 49
-              ? "二级伙伴不能继续招募代理，直属团队为零。"
+              ? t("二级伙伴不能继续招募代理，直属团队为零。")
               : search
-                ? "没有匹配的伙伴，请换个关键词。"
-                : "还没有直属伙伴。"}
+                ? t("没有匹配的伙伴，请换个关键词。")
+                : t("还没有直属伙伴。")}
           </p>
         )}
       </div>
@@ -198,7 +200,7 @@ export function AgentTeam() {
             onClick={() => setPage((value) => value - 1)}
             className="min-h-11 rounded-full px-4 disabled:opacity-30"
           >
-            上一页
+            {t("上一页")}
           </button>
           <span className="font-mono text-xs">
             {page}/{data?.totalPages}
@@ -208,7 +210,7 @@ export function AgentTeam() {
             onClick={() => setPage((value) => value + 1)}
             className="min-h-11 rounded-full px-4 disabled:opacity-30"
           >
-            下一页
+            {t("下一页")}
           </button>
         </div>
       )}
@@ -219,24 +221,28 @@ export function AgentTeam() {
         >
           <dl className="space-y-4 text-sm">
             <div className="flex justify-between">
-              <dt className="text-[var(--agent-muted)]">加入时间</dt>
+              <dt className="text-[var(--agent-muted)]">{t("加入时间")}</dt>
               <dd>{selected.joinedAt.slice(0, 10)} UTC</dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-[var(--agent-muted)]">伙伴累计净收益</dt>
+              <dt className="text-[var(--agent-muted)]">
+                {t("伙伴累计净收益")}
+              </dt>
               <dd className="font-mono">
                 {displayAmount(selected.totalEarned, hidden)}
               </dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-[var(--agent-muted)]">为我贡献的佣金</dt>
+              <dt className="text-[var(--agent-muted)]">
+                {t("为我贡献的佣金")}
+              </dt>
               <dd className="font-mono text-[var(--agent-accent-text)]">
                 {displayAmount(selected.contributionCommission, hidden)}
               </dd>
             </div>
           </dl>
           <p className="mt-5 text-xs leading-6 text-[var(--agent-muted)]">
-            奖励比例为订单利润的 21%，收益已扣除退款冲正。
+            {t("奖励比例为订单利润的 21%，收益已扣除退款冲正。")}
           </p>
         </Sheet>
       )}

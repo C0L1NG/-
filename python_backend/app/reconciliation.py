@@ -12,6 +12,9 @@ from .models import (
     PlatformCommissionLog,
     PlatformWallet,
     Refund,
+    SettlementStatus,
+    User,
+    UserRole,
     Wallet,
     WalletMovement,
     Withdrawal,
@@ -134,6 +137,17 @@ async def _check_account_totals(session):
         f"Account {key}: movements exist without a wallet"
         for key in by_account.keys() - actual_keys
     )
+    missing = await session.scalars(
+        select(User.id)
+        .outerjoin(Wallet, Wallet.user_id == User.id)
+        .where(User.role == UserRole.AGENT, Wallet.id.is_(None))
+        .order_by(User.id)
+    )
+    discrepancies.extend(
+        f"Account {owner}: agent wallet missing"
+        for owner in missing
+        if str(owner) not in by_account
+    )
     return discrepancies
 
 
@@ -225,6 +239,17 @@ async def _check_movement_integrity(session):
             )
         )
     ).all()
+    orphan_refunds = await session.scalars(
+        select(WalletMovement.id).where(
+            WalletMovement.kind == "refund",
+            ~exists(
+                select(Refund.id).where(cast(Refund.order_id, String) == WalletMovement.business_id)
+            ),
+        )
+    )
+    discrepancies.extend(
+        f"Movement {key}: refund business record missing" for key in orphan_refunds
+    )
     discrepancies.extend(
         f"Movement {key}: orphaned business or wrong account identity" for key in orphaned
     )
@@ -342,13 +367,16 @@ async def _check_order_allocations(session):
         .group_by(CommissionLog.order_id)
         .subquery()
     )
+    allocated = Order.settled_at.is_not(None) | (
+        Order.settlement_status == SettlementStatus.SETTLED
+    )
     broken = (
         await session.scalars(
             select(Order.id)
             .outerjoin(agent_totals, agent_totals.c.order_id == Order.id)
             .outerjoin(PlatformCommissionLog, PlatformCommissionLog.order_id == Order.id)
             .where(
-                Order.settled_at.is_not(None),
+                allocated,
                 (agent_totals.c.amount.is_(None))
                 | (PlatformCommissionLog.commission_amount.is_(None))
                 | (
@@ -371,7 +399,14 @@ async def _check_order_allocations(session):
             (parent.order_id == Order.id) & (parent.role_type == CommissionRole.PARENT),
         )
         .outerjoin(Refund, Refund.order_id == Order.id)
-        .where(Order.settled_at.is_not(None) | Refund.id.is_not(None))
+        .where(
+            allocated
+            | Refund.id.is_not(None)
+            | (Order.settlement_status == SettlementStatus.REVERSED)
+            | PlatformCommissionLog.id.is_not(None)
+            | own.id.is_not(None)
+            | parent.id.is_not(None)
+        )
         .execution_options(yield_per=500)
     )
     async for batch in rows.partitions(500):
@@ -391,7 +426,21 @@ async def _check_order_allocations(session):
         for entry in refund_entries:
             refunds_by_order.setdefault(entry.business_id, {})[entry.account_key] = entry.amount
         for order, platform_log, promoter_log, parent_log, refund in batch:
-            if order.settled_at is not None:
+            posted = any(row is not None for row in (platform_log, promoter_log, parent_log))
+            settled = order.settlement_status == SettlementStatus.SETTLED
+            reversed_order = order.settlement_status == SettlementStatus.REVERSED
+            if (
+                (settled and order.payment_status != PaymentStatus.PAID)
+                or (reversed_order != (refund is not None))
+                or (refund is not None and order.payment_status != PaymentStatus.REFUNDED)
+                or (posted != (order.settled_at is not None))
+                or (settled and not posted)
+                or (posted and not (settled or reversed_order))
+            ):
+                discrepancies.append(
+                    f"Order {order.id}: settlement state differs from accounting records"
+                )
+            if posted or settled or order.settled_at is not None:
                 split = calculate_order_commission(
                     order.profit_amount, order.attribution_parent_id is not None
                 )

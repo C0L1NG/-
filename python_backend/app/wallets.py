@@ -1,6 +1,7 @@
 """Locked account operations, with atomic SQL updates and immutable movements."""
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import func, select, update
@@ -13,7 +14,13 @@ ZERO = Decimal("0.00")
 
 
 async def move_account(
-    session: AsyncSession, owner: uuid.UUID | None, business_id: str, kind: str, amount: Decimal
+    session: AsyncSession,
+    owner: uuid.UUID | None,
+    business_id: str,
+    kind: str,
+    amount: Decimal,
+    *,
+    posted_at: datetime | None = None,
 ) -> None:
     model = Wallet if owner is not None else PlatformWallet
     condition = Wallet.user_id == owner if owner is not None else PlatformWallet.id == "platform"
@@ -58,7 +65,7 @@ async def move_account(
             frozen_balance=model.frozen_balance + frozen_delta,
             total_earned=model.total_earned + earned_delta,
             debt_balance=model.debt_balance + debt_delta,
-            updated_at=func.now(),
+            updated_at=posted_at if posted_at is not None else func.now(),
         )
     )
     session.add(
@@ -72,6 +79,7 @@ async def move_account(
             frozen_delta=frozen_delta,
             earned_delta=earned_delta,
             debt_delta=debt_delta,
+            created_at=posted_at,
         )
     )
 

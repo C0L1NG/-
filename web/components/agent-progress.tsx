@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -11,6 +12,7 @@ import { RefreshStatus } from "./live-refresh";
 import { TeamMemberRow } from "./agent-team";
 
 export function AgentProgress() {
+  const { t } = useWorkspaceLanguage();
   const { demo, overview, hidden, revision, refresh, demoData, updatedAt } =
     useAgent();
   const [summary, setSummary] = useState<ProgressData | null>(null);
@@ -84,9 +86,8 @@ export function AgentProgress() {
   return (
     <>
       <PageHeading
-        eyebrow="Your momentum / 02"
-        title="你的进展"
-        subtitle="本月收益与团队累计贡献，清楚看见每一步。"
+        title={t("你的进展")}
+        subtitle={t("本月收益与团队累计贡献，清楚看见每一步。")}
       />
       <RefreshStatus
         demo={demo}
@@ -96,12 +97,12 @@ export function AgentProgress() {
       />
       {error ? (
         <div role="alert" className={panel + " p-5 text-sm"}>
-          {error}
+          {t(error)}
           <button
             className="ml-3 text-[var(--agent-accent-text)]"
             onClick={refresh}
           >
-            重试
+            {t("重试")}
           </button>
         </div>
       ) : (
@@ -115,23 +116,23 @@ export function AgentProgress() {
               }
             >
               <div className="flex items-center justify-between text-[var(--agent-muted)]">
-                <span className="text-[13px]">直属团队</span>
+                <span className="text-[13px]">{t("直属团队")}</span>
                 <UsersRound size={17} />
               </div>
               <strong className="mt-6 text-4xl font-bold tracking-tight">
                 {overview?.directAgentCount ?? "—"}
                 <span className="ml-1 text-sm font-normal text-[var(--agent-muted)]">
-                  人
+                  {t("人")}
                 </span>
               </strong>
               <span className="mt-auto flex items-center gap-1 text-xs text-[var(--agent-accent-text)]">
-                查看全部伙伴
+                {t("查看全部伙伴")}
                 <ArrowRight size={13} />
               </span>
             </Link>
             <section className={panel + " flex min-h-44 flex-col p-4"}>
               <div className="flex items-center justify-between text-[var(--agent-muted)]">
-                <span className="text-[13px]">本月累计分成</span>
+                <span className="text-[13px]">{t("本月累计分成")}</span>
                 <ArrowUpRight size={17} />
               </div>
               <strong className="mt-6 break-all font-mono text-[23px] tracking-tight text-[var(--agent-accent-text)]">
@@ -142,15 +143,18 @@ export function AgentProgress() {
                 )}
               </strong>
               <span className="mt-auto self-start rounded-full bg-[var(--action-bg)]/10 px-2.5 py-1 text-xs text-[var(--agent-accent-text)]">
-                {demo ? "2026-10" : summary?.month} · 净入账
+                {demo ? "2026-10" : summary?.month} {t("· 净入账")}
               </span>
             </section>
           </div>
           <section className={panel + " mt-5 p-5"}>
-            <h2 className="text-base font-bold">本月收益来源</h2>
+            <h2 className="text-base font-bold">{t("本月收益来源")}</h2>
             {showShare && (
               <div
-                aria-label={`本人出单占比 ${share}%`}
+                aria-label={t("本人出单占比 {share}%").replace(
+                  "{share}",
+                  String(share),
+                )}
                 className="mt-5 h-2.5 overflow-hidden rounded-full bg-[var(--agent-soft)]"
               >
                 <div
@@ -162,7 +166,8 @@ export function AgentProgress() {
             <div className="mt-5 grid grid-cols-2 gap-4">
               <div>
                 <p className="text-xs leading-5 text-[var(--agent-muted)]">
-                  自身出单 · {overview?.currentCommissionRatePercent ?? "—"}%
+                  {t("自身出单 ·")}{" "}
+                  {overview?.currentCommissionRatePercent ?? "—"}%
                 </p>
                 <p className="mt-2 font-mono text-base font-bold">
                   {displayAmount(own, hidden)}
@@ -170,7 +175,7 @@ export function AgentProgress() {
               </div>
               <div>
                 <p className="text-xs leading-5 text-[var(--agent-muted)]">
-                  团队奖励 · 21%
+                  {t("团队奖励 · 21%")}
                 </p>
                 <p className="mt-2 font-mono text-base font-bold text-[var(--agent-accent-text)]">
                   {displayAmount(team, hidden)}
@@ -179,23 +184,26 @@ export function AgentProgress() {
             </div>
             <p className="mt-5 text-xs leading-5 text-[var(--agent-muted)]">
               {showShare
-                ? `本人出单占本月净分润 ${share}% · UTC`
-                : "收益包含退款扣回，负收益时不显示比例。"}
+                ? t("本人出单占本月净分润 {share}% · UTC").replace(
+                    "{share}",
+                    String(share),
+                  )
+                : t("收益包含退款扣回，负收益时不显示比例。")}
             </p>
           </section>
           <section className="mt-8">
             <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 className="text-lg font-bold">团队贡献前四名</h2>
+              <h2 className="text-lg font-bold">{t("团队贡献前四名")}</h2>
               <Link
                 href="/agent/team/"
                 className="flex min-h-11 items-center gap-1 text-xs text-[var(--agent-accent-text)]"
               >
-                查看全部
+                {t("查看全部")}
                 <ArrowRight size={13} />
               </Link>
             </div>
             <p className="mb-3 text-xs text-[var(--agent-muted)]">
-              累计净贡献 · 直属成员带来的 21% 导师奖励
+              {t("累计净贡献 · 直属成员带来的 21% 导师奖励")}
             </p>
             <div className={panel + " overflow-hidden"}>
               {loading ? (
@@ -213,8 +221,8 @@ export function AgentProgress() {
               ) : (
                 <p className="p-6 text-sm leading-6 text-[var(--agent-muted)]">
                   {overview?.currentCommissionRatePercent === 49
-                    ? "二级伙伴专注自身出单，不发展下一层代理。"
-                    : "还没有直属伙伴，分享邀请开启你的团队。"}
+                    ? t("二级伙伴专注自身出单，不发展下一层代理。")
+                    : t("还没有直属伙伴，分享邀请开启你的团队。")}
                 </p>
               )}
             </div>

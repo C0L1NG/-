@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { useEffect, useState } from "react";
 import { adminGet } from "@/lib/admin-api";
 import { apiPost } from "@/lib/api";
@@ -15,6 +16,7 @@ export function PaymentRecovery({
   initialStatus?: "failed" | "pending";
   onComplete?: () => void;
 }) {
+  const { t } = useWorkspaceLanguage();
   const [status, setStatus] = useState<"" | "failed" | "pending" | "processed">(
     initialStatus ?? "",
   );
@@ -68,61 +70,66 @@ export function PaymentRecovery({
   }
   return (
     <div className="space-y-4">
-      <label className="flex flex-wrap items-center gap-3 text-sm text-[#929292]">
-        通知状态
+      <label className="flex flex-wrap items-center gap-3 text-sm text-[var(--console-muted)]">
+        {t("通知状态")}
         <select
-          aria-label="筛选支付通知状态"
+          aria-label={t("筛选支付通知状态")}
           value={status}
           onChange={(event) => {
             setStatus(event.target.value as typeof status);
             setPage(1);
           }}
-          className="min-h-11 rounded-full border border-white/10 bg-[#0A0A0A] px-4 text-[#F5F5F5]"
+          className="min-h-11 rounded-full border border-[var(--console-line)] bg-[var(--console-raised)] px-4 text-[var(--console-text)]"
         >
-          <option value="">全部</option>
-          <option value="failed">待修复</option>
-          <option value="pending">待处理</option>
-          <option value="processed">已处理</option>
+          <option value="">{t("全部")}</option>
+          <option value="failed">{t("待修复")}</option>
+          <option value="pending">{t("待处理")}</option>
+          <option value="processed">{t("已处理")}</option>
         </select>
       </label>
       {demo && (
-        <p className="text-sm text-[#929292]">
-          虚构通知展示 · 不接收或恢复真实支付
+        <p className="text-sm text-[var(--console-muted)]">
+          {t("虚构通知展示 · 不接收或恢复真实支付")}
         </p>
       )}
-      <p className="text-sm text-[#929292]">
-        已验签通知独立保存。自动恢复任务按退避间隔重试；持续失败需人工修复后重试。
+      <p className="text-sm text-[var(--console-muted)]">
+        {t(
+          "已验签通知独立保存。自动恢复任务按退避间隔重试；持续失败需人工修复后重试。",
+        )}
       </p>
       {error && (
         <p role="alert" className="text-sm text-[var(--negative)]">
-          {error}
+          {t(error)}
           <button className="ml-3" onClick={() => setRevision((x) => x + 1)}>
-            刷新
+            {t("刷新")}
           </button>
         </p>
       )}
-      {!data && !error && <p className="text-sm text-[#929292]">正在加载…</p>}
+      {!data && !error && (
+        <p className="text-sm text-[var(--console-muted)]">{t("正在加载…")}</p>
+      )}
       {data?.items.map((item) => (
         <div
           key={item.id}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#0A0A0A] p-4"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--console-raised)] p-4"
         >
           <div>
             <strong>
-              {item.eventType === "paid" ? "付款通知" : "退款通知"}
+              {item.eventType === "paid" ? t("付款通知") : t("退款通知")}
             </strong>
-            <span className="ml-3 text-sm text-[#929292]">
+            <span className="ml-3 text-sm text-[var(--console-muted)]">
               {item.status === "processed"
-                ? "已处理"
+                ? t("已处理")
                 : item.status === "failed"
-                  ? "待修复"
-                  : "待处理"}
+                  ? t("待修复")
+                  : t("待处理")}
             </span>
-            <p className="mt-2 break-all font-mono text-xs text-[#929292]">
+            <p className="mt-2 break-all font-mono text-xs text-[var(--console-muted)]">
               {item.provider} · {item.eventId}
             </p>
-            <p className="mt-1 text-xs text-[#929292]">
-              已尝试 {item.attempts} 次 · 收到于 {item.createdAt.slice(0, 16)}
+            <p className="mt-1 text-xs text-[var(--console-muted)]">
+              {t("已尝试")} {item.attempts} {t("次 · 收到于")}{" "}
+              {item.createdAt.slice(0, 16)}
             </p>
           </div>
           {item.status !== "processed" && (
@@ -131,7 +138,7 @@ export function PaymentRecovery({
               onClick={() => retry(item.id)}
               className="rounded-full bg-[var(--action-bg)] px-4 py-2 text-sm font-bold text-[var(--action-text)] disabled:opacity-40"
             >
-              {busy === item.id ? "恢复中…" : "修复后重试"}
+              {busy === item.id ? t("恢复中…") : t("修复后重试")}
             </button>
           )}
         </div>
@@ -139,7 +146,7 @@ export function PaymentRecovery({
       {data && (
         <div className="flex justify-end gap-4 text-sm">
           <button disabled={page === 1} onClick={() => setPage((x) => x - 1)}>
-            上一页
+            {t("上一页")}
           </button>
           <span>
             {page} / {Math.max(1, Math.ceil(data.total / 20))}
@@ -148,7 +155,7 @@ export function PaymentRecovery({
             disabled={page * 20 >= data.total}
             onClick={() => setPage((x) => x + 1)}
           >
-            下一页
+            {t("下一页")}
           </button>
         </div>
       )}

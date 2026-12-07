@@ -60,8 +60,23 @@ async def admin_login(body: LoginBody, request: Request, session=Depends(get_ses
     )
     # Hash on the worker thread; use a dummy hash for absent usernames to avoid cheap probes.
     encoded = user.password_hash if user else request.app.state.dummy_password_hash
+    user_id = user.id if user else None
+    version = user.token_version if user else None
+    await session.rollback()
     valid = await asyncio.to_thread(verify_password, body.password, encoded)
-    if not valid or not user or not user.is_active:
+    if not valid or user_id is None:
+        raise APIError(401, "INVALID_CREDENTIALS", "Username or password is incorrect")
+    user = await session.scalar(
+        select(User).where(
+            User.id == user_id,
+            User.login_name == body.username,
+            User.role == UserRole.ADMIN,
+            User.is_active.is_(True),
+            User.token_version == version,
+            User.password_hash == encoded,
+        )
+    )
+    if not user:
         raise APIError(401, "INVALID_CREDENTIALS", "Username or password is incorrect")
     return login_response(user, request)
 

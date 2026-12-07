@@ -37,7 +37,7 @@ async def test_commission_movement_mapping_faults_are_detected(postgres, monkeyp
     outsider, _, _ = await seed(postgres)
     original = commission.move_account
 
-    async def corrupt(session, owner, business_id, kind, amount):
+    async def corrupt(session, owner, business_id, kind, amount, **kwargs):
         if owner == seller.id and kind == "commission":
             if corruption == "missing":
                 return
@@ -45,7 +45,7 @@ async def test_commission_movement_mapping_faults_are_detected(postgres, monkeyp
                 owner = outsider.id
             if corruption == "wrong_amount":
                 amount += Decimal("1")
-        return await original(session, owner, business_id, kind, amount)
+        return await original(session, owner, business_id, kind, amount, **kwargs)
 
     monkeypatch.setattr(commission, "move_account", corrupt)
     await accept_payment_notice(notice(order), postgres)

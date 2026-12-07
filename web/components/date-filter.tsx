@@ -1,7 +1,10 @@
 "use client";
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { useState } from "react";
 import {
   dateBounds,
+  choiceForBounds,
+  inclusiveEnd,
   type DateBounds,
   type RangeChoice,
 } from "@/lib/date-range";
@@ -9,33 +12,40 @@ import {
 export function DateFilter({
   onChange,
   demo = false,
+  bounds,
 }: {
   onChange: (bounds: DateBounds) => void;
   demo?: boolean;
+  bounds?: DateBounds;
 }) {
-  const [choice, setChoice] = useState<RangeChoice>("all");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
+  const { t } = useWorkspaceLanguage();
+  const now = demo ? new Date("2026-10-03T12:00:00Z") : new Date();
+  const [choice, setChoice] = useState<RangeChoice>(() =>
+    choiceForBounds(bounds ?? {}, now),
+  );
+  const [start, setStart] = useState(bounds?.from ?? "");
+  const [end, setEnd] = useState(bounds ? inclusiveEnd(bounds) : "");
   const [error, setError] = useState("");
   const input =
     "min-h-11 min-w-0 rounded-xl border border-[var(--agent-line,rgba(255,255,255,.08))] bg-[var(--agent-surface,#121212)] px-3 text-sm text-[var(--agent-text,#F5F5F5)] [color-scheme:var(--agent-color-scheme,dark)]";
   function choose(value: RangeChoice) {
     setChoice(value);
     setError("");
-    if (value !== "custom")
-      onChange(
-        dateBounds(value, demo ? new Date("2026-10-03T12:00:00Z") : new Date()),
-      );
+    if (value !== "custom") onChange(dateBounds(value, now));
   }
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="筛选日期">
+      <div
+        className="flex flex-wrap gap-2"
+        role="group"
+        aria-label={t("筛选日期")}
+      >
         {(
           [
-            ["all", "全部时间"],
-            ["month", "本月"],
-            ["previous", "上月"],
-            ["custom", "自定义"],
+            ["all", t("全部时间")],
+            ["month", t("本月")],
+            ["previous", t("上月")],
+            ["custom", t("自定义")],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -69,22 +79,20 @@ export function DateFilter({
         >
           <div className="grid grid-cols-2 gap-2">
             <label className="min-w-0 text-xs text-[var(--agent-muted,#929292)]">
-              开始日期
+              {t("开始日期")}
               <input
-                aria-label="开始日期"
+                aria-label={t("开始日期")}
                 type="date"
-                required
                 value={start}
                 onChange={(e) => setStart(e.target.value)}
                 className={input + " mt-1 w-full"}
               />
             </label>
             <label className="min-w-0 text-xs text-[var(--agent-muted,#929292)]">
-              结束日期
+              {t("结束日期")}
               <input
-                aria-label="结束日期"
+                aria-label={t("结束日期")}
                 type="date"
-                required
                 min={start || undefined}
                 value={end}
                 onChange={(e) => setEnd(e.target.value)}
@@ -96,17 +104,23 @@ export function DateFilter({
             type="submit"
             className="min-h-11 rounded-full bg-[var(--action-bg)] px-4 text-xs font-bold text-[var(--action-text)]"
           >
-            应用日期 · UTC
+            {t("应用日期 · UTC")}
           </button>
           {error && (
             <p
               role="alert"
               className="text-sm text-[var(--agent-text,#F5F5F5)]"
             >
-              {error}
+              {t(error)}
             </p>
           )}
         </form>
+      )}
+      {bounds && (bounds.from || bounds.to) && (
+        <p className="text-xs text-[var(--console-muted)]">
+          {t("生效日期")} · {bounds.from ?? t("不限起始")} —{" "}
+          {inclusiveEnd(bounds) || t("不限结束")} UTC
+        </p>
       )}
     </div>
   );

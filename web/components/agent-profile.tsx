@@ -1,5 +1,6 @@
 "use client";
 
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import {
   ArrowRight,
   Check,
@@ -25,6 +26,7 @@ import { PageHeading, Sheet, panel } from "./agent-ui";
 type Dialog = "poster" | "bank" | "wechat" | "logout" | null;
 
 export function AgentProfile() {
+  const { t } = useWorkspaceLanguage();
   const {
     demo,
     overview,
@@ -156,20 +158,19 @@ export function AgentProfile() {
   return (
     <>
       <PageHeading
-        eyebrow="Your account / 04"
-        title="我的"
-        subtitle="管理你的专属推广、收款方式与账户偏好。"
+        title={t("我的")}
+        subtitle={t("管理你的专属推广、收款方式与账户偏好。")}
       />
       {demo && (
         <div className={panel + " mb-5 p-4"}>
           <p className="mb-3 text-xs text-[var(--agent-muted)]">
-            切换演示身份 · 虚构账户
+            {t("切换演示身份 · 虚构账户")}
           </p>
           <div className="grid grid-cols-2 gap-2">
             {(
               [
-                ["first", "一级伙伴"],
-                ["second", "二级伙伴"],
+                ["first", t("一级伙伴")],
+                ["second", t("二级伙伴")],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -184,7 +185,7 @@ export function AgentProfile() {
                     : "bg-[var(--agent-soft)] text-[var(--agent-muted)]")
                 }
               >
-                {label}
+                {t(label)}
               </button>
             ))}
           </div>
@@ -208,8 +209,8 @@ export function AgentProfile() {
           </span>
           <span className="mt-1 block text-[11px] text-[var(--agent-muted)]">
             {overview?.currentCommissionRatePercent === 49
-              ? "Lv.2 认证合伙人"
-              : "Lv.1 认证合伙人"}
+              ? t("Lv.2 认证合伙人")
+              : t("Lv.1 认证合伙人")}
           </span>
         </span>
         <ShieldCheck
@@ -232,25 +233,27 @@ export function AgentProfile() {
           </span>
         </div>
         <h2 className="mt-5 text-[23px] font-extrabold leading-tight tracking-[-0.05em]">
-          直属代理邀请
+          {t("直属代理邀请")}
         </h2>
         <p className="mt-2 text-[13px] leading-6 text-[var(--agent-muted)]">
           {canRecruit
-            ? "邀请链接用于发展直属二级伙伴，获得他们出单利润的 21% 奖励。"
-            : "你是二级伙伴，享有自身出单利润的 49%，不再发展下一层代理。"}
+            ? t("邀请链接用于发展直属二级伙伴，获得他们出单利润的 21% 奖励。")
+            : t("你是二级伙伴，享有自身出单利润的 49%，不再发展下一层代理。")}
           <span className="mt-2 block">
-            当前邀请码用于代理入驻，客户购买推广入口尚未开通。
+            {t("当前邀请码用于代理入驻，客户购买推广入口尚未开通。")}
           </span>
         </p>
         <div className="mt-6 rounded-lg border border-[var(--agent-line)] bg-black/10 px-4 py-3.5">
-          <p className="text-xs text-[var(--agent-muted)]">我的专属邀请码</p>
+          <p className="text-xs text-[var(--agent-muted)]">
+            {t("我的专属邀请码")}
+          </p>
           <p className="mt-1.5 font-mono text-[18px] font-bold tracking-[0.08em] text-[var(--agent-accent-text)]">
             {referral?.referralCode ?? "加载中…"}
           </p>
         </div>
         {canRecruit && (
           <input
-            aria-label="专属代理邀请链接"
+            aria-label={t("专属代理邀请链接")}
             readOnly
             value={referral?.referralUrl ?? ""}
             onFocus={(event) => event.currentTarget.select()}
@@ -265,7 +268,7 @@ export function AgentProfile() {
             className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-[var(--action-bg)] text-[13px] font-semibold text-[var(--action-text)] disabled:opacity-50"
           >
             <Copy size={14} />
-            复制链接
+            {t("复制链接")}
           </button>
           <button
             type="button"
@@ -274,7 +277,7 @@ export function AgentProfile() {
             className="flex h-11 items-center justify-center gap-1.5 rounded-full border border-[var(--agent-line)] bg-white/[0.06] text-[13px] font-semibold text-[var(--agent-text)] disabled:opacity-50"
           >
             <Share2 size={14} />
-            分享邀请
+            {t("分享邀请")}
           </button>
         </div>
         <button
@@ -284,13 +287,13 @@ export function AgentProfile() {
           className="mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[var(--agent-line)] text-[13px] font-bold text-[var(--agent-text)] disabled:opacity-40"
         >
           <QrCode size={15} />
-          生成微信太阳码海报 <ArrowRight size={14} />
+          {t("生成微信太阳码海报")} <ArrowRight size={14} />
         </button>
       </section>
 
       <section className="mt-9">
         <h2 className="mb-3 text-[16px] font-extrabold tracking-[-0.04em]">
-          收款方式
+          {t("收款方式")}
         </h2>
         <div className={panel + " overflow-hidden"}>
           <button
@@ -302,7 +305,7 @@ export function AgentProfile() {
               <CreditCard size={17} />
             </span>
             <span className="flex-1 text-[13px] font-semibold">
-              提现银行卡绑定
+              {t("提现银行卡绑定")}
             </span>
             <span className="text-xs text-[var(--agent-muted)]">
               {accountStatus("bank")}
@@ -318,7 +321,7 @@ export function AgentProfile() {
               <Wallet size={17} />
             </span>
             <span className="flex-1 text-[13px] font-semibold">
-              微信零钱绑定
+              {t("微信零钱绑定")}
             </span>
             <span className="text-xs text-[var(--agent-muted)]">
               {accountStatus("wechat")}
@@ -335,22 +338,22 @@ export function AgentProfile() {
           " mt-5 flex min-h-14 items-center justify-between px-5 text-sm font-semibold"
         }
       >
-        <span>我的提现记录</span>
+        <span>{t("我的提现记录")}</span>
         <ArrowRight size={16} />
       </Link>
 
       <section className="mt-9">
         <h2 className="mb-3 text-[16px] font-extrabold tracking-[-0.04em]">
-          偏好与安全
+          {t("偏好与安全")}
         </h2>
         <div className={panel + " p-5"}>
           <div className="flex items-center gap-2 text-[12px] font-semibold">
             <Moon size={17} className="text-[var(--agent-accent-text)]" />
-            系统主题
+            {t("系统主题")}
           </div>
           <div
             role="group"
-            aria-label="选择系统主题"
+            aria-label={t("选择系统主题")}
             className="mt-4 grid grid-cols-2 gap-2 rounded-full bg-[var(--agent-soft)] p-1"
           >
             <button
@@ -365,7 +368,7 @@ export function AgentProfile() {
               }
             >
               <Moon size={13} />
-              深色 {theme === "dark" && <Check size={12} />}
+              {t("深色")} {theme === "dark" && <Check size={12} />}
             </button>
             <button
               type="button"
@@ -379,7 +382,7 @@ export function AgentProfile() {
               }
             >
               <Sun size={13} />
-              浅色 {theme === "light" && <Check size={12} />}
+              {t("浅色")} {theme === "light" && <Check size={12} />}
             </button>
           </div>
         </div>
@@ -396,28 +399,22 @@ export function AgentProfile() {
             strokeWidth={1.7}
             className="text-[var(--agent-muted)]"
           />
-          安全退出登录{" "}
+          {t("安全退出登录")}{" "}
           <ArrowRight size={14} className="ml-auto text-[var(--agent-muted)]" />
         </button>
       </section>
       <p className="mt-10 text-center text-xs text-[var(--agent-muted)]">
-        平台统一结算 · 仅查看本人及直属团队
+        {t("平台统一结算 · 仅查看本人及直属团队")}
       </p>
 
       {dialog === "poster" && (
-        <Sheet title="微信太阳码海报" onClose={closeDialog}>
+        <Sheet title={t("微信太阳码海报")} onClose={closeDialog}>
           <div className="rounded-[25px] border border-[var(--agent-line)] bg-[var(--agent-surface)] p-6 text-center">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--agent-accent-text)]">
-              Invite your circle
-            </p>
-            <h3 className="mt-3 text-[22px] font-extrabold">
-              一起，让好收益发生。
-            </h3>
-            <div className="mx-auto mt-6 flex h-44 w-44 items-center justify-center overflow-hidden rounded-xl bg-white p-3">
+            <div className="mx-auto flex h-44 w-44 items-center justify-center overflow-hidden rounded-xl bg-white p-3">
               {code?.imageDataUrl ? (
                 <img
                   src={code.imageDataUrl}
-                  alt="微信小程序太阳码"
+                  alt={t("微信小程序太阳码")}
                   className="h-full w-full object-contain"
                 />
               ) : (
@@ -425,10 +422,10 @@ export function AgentProfile() {
                   <QrCode size={54} strokeWidth={1.2} />
                   <span className="text-[10px] font-semibold">
                     {codeLoading
-                      ? "正在生成…"
+                      ? t("正在生成…")
                       : demo
-                        ? "演示模式无真实太阳码"
-                        : "暂时无法生成"}
+                        ? t("演示模式无真实太阳码")
+                        : t("暂时无法生成")}
                   </span>
                 </div>
               )}
@@ -438,8 +435,8 @@ export function AgentProfile() {
             </p>
             <p className="mt-2 text-xs text-[var(--agent-muted)]">
               {demo
-                ? "公开演示不可用于扫码绑定"
-                : "扫码进入小程序并绑定直属关系"}
+                ? t("公开演示不可用于扫码绑定")
+                : t("扫码进入小程序并绑定直属关系")}
             </p>
           </div>
           {code?.imageDataUrl && (
@@ -448,14 +445,14 @@ export function AgentProfile() {
               download="agent-wechat-code.png"
               className="mt-4 flex h-12 items-center justify-center rounded-full bg-[var(--action-bg)] text-[12px] font-extrabold text-[var(--action-text)]"
             >
-              保存太阳码
+              {t("保存太阳码")}
             </a>
           )}
         </Sheet>
       )}
       {(dialog === "bank" || dialog === "wechat") && (
         <Sheet
-          title={dialog === "bank" ? "提现银行卡" : "微信零钱"}
+          title={dialog === "bank" ? t("提现银行卡") : t("微信零钱")}
           onClose={() => setDialog(null)}
         >
           <PayoutBinding
@@ -466,9 +463,9 @@ export function AgentProfile() {
         </Sheet>
       )}
       {dialog === "logout" && (
-        <Sheet title="确认退出登录" onClose={() => setDialog(null)}>
+        <Sheet title={t("确认退出登录")} onClose={() => setDialog(null)}>
           <p className="text-[13px] leading-6 text-[var(--agent-muted)]">
-            退出后需要重新通过微信授权登录才能查看账户数据。
+            {t("退出后需要重新通过微信授权登录才能查看账户数据。")}
           </p>
           <button
             type="button"
@@ -476,7 +473,7 @@ export function AgentProfile() {
             disabled={loggingOut}
             className="mt-5 h-12 w-full rounded-full bg-[var(--action-bg)] text-[12px] font-extrabold text-[var(--action-text)] disabled:opacity-60"
           >
-            {loggingOut ? "正在退出…" : "确认退出"}
+            {loggingOut ? t("正在退出…") : t("确认退出")}
           </button>
         </Sheet>
       )}

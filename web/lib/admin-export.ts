@@ -1,5 +1,9 @@
 import type { AuditItem } from "@/lib/admin-types";
-import { filteredDemoAudit, type AuditFilters } from "./admin-filters";
+import {
+  auditQuery,
+  filteredDemoAudit,
+  type AuditFilters,
+} from "./admin-filters";
 
 function cell(value: string | number | undefined) {
   const text = String(value ?? "");
@@ -11,11 +15,7 @@ export async function fetchAuditExport(
   filters: AuditFilters,
   signal?: AbortSignal,
 ) {
-  const params = new URLSearchParams(
-    Object.entries(filters).filter(
-      ([, value]) => value != null && value !== "",
-    ),
-  );
+  const params = auditQuery(filters);
   const response = await fetch("/api/admin/commission-export?" + params, {
     credentials: "same-origin",
     cache: "no-store",

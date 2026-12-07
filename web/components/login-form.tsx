@@ -1,9 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  setWorkspaceLanguage,
+  useWorkspaceLanguage,
+} from "@/lib/workspace-language";
 import { ShieldCheck } from "lucide-react";
 
 export function LoginForm() {
+  const { t, locale } = useWorkspaceLanguage();
   const [next, setNext] = useState("/admin/pc/");
   const [role, setRole] = useState<"admin" | "agent">("admin");
   const [username, setUsername] = useState("");
@@ -13,6 +18,8 @@ export function LoginForm() {
   const [error, setError] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(window.location.hash.slice(1));
+    const locale = params.get("lang");
+    if (locale === "en" || locale === "zh") setWorkspaceLanguage(locale);
     const value = params.get("ticket");
     if (params.get("next") === "/admin/mobile/") setNext("/admin/mobile/");
     if (value) {
@@ -41,10 +48,11 @@ export function LoginForm() {
       const result = await response.json();
       if (!response.ok)
         throw new Error(
-          result.message ||
-            (role === "admin"
+          response.status >= 500
+            ? "请求未能完成，请稍后重试。"
+            : role === "admin"
               ? "登录失败，请检查账号密码"
-              : "登录码已过期，请在小程序重新生成"),
+              : "登录码已过期，请在小程序重新生成",
         );
       window.location.replace(result.role === "admin" ? next : "/agent/");
     } catch (reason) {
@@ -61,8 +69,17 @@ export function LoginForm() {
         onSubmit={submit}
         className="w-full max-w-md rounded-xl border border-white/10 bg-[#121212] p-8"
       >
-        <ShieldCheck className="text-[var(--positive)]" size={28} />
-        <h1 className="mt-5 text-2xl font-bold">登录你的账户</h1>
+        <div className="flex items-center justify-between">
+          <ShieldCheck className="text-[var(--positive)]" size={28} />
+          <button
+            type="button"
+            className="min-h-11 px-2 text-sm"
+            onClick={() => setWorkspaceLanguage(locale === "en" ? "zh" : "en")}
+          >
+            {locale === "en" ? "中文" : "English"}
+          </button>
+        </div>
+        <h1 className="mt-5 text-2xl font-bold">{t("登录你的账户")}</h1>
         <div className="my-6 flex rounded-full bg-[#0A0A0A] p-1">
           {(["admin", "agent"] as const).map((value) => (
             <button
@@ -77,14 +94,14 @@ export function LoginForm() {
                   : "text-[#929292]")
               }
             >
-              {value === "admin" ? "老板总控" : "微信网页登录"}
+              {value === "admin" ? t("老板总控") : t("微信网页登录")}
             </button>
           ))}
         </div>
         {role === "admin" ? (
           <>
             <label className="block text-sm text-[#929292]">
-              管理员账号
+              {t("管理员账号")}
               <input
                 required
                 autoComplete="username"
@@ -95,7 +112,7 @@ export function LoginForm() {
               />
             </label>
             <label className="mt-4 block text-sm text-[#929292]">
-              密码
+              {t("密码")}
               <input
                 required
                 type="password"
@@ -110,11 +127,12 @@ export function LoginForm() {
         ) : (
           <>
             <p className="mb-4 text-sm leading-6 text-[#929292]">
-              在代理小程序“我的”或老板小程序中生成网页登录码。登录码仅能使用一次，60
-              秒内有效。
+              {t(
+                "在代理小程序“我的”或老板小程序中生成网页登录码。登录码仅能使用一次，60秒内有效。",
+              )}
             </p>
             <label className="block text-sm text-[#929292]">
-              网页登录码
+              {t("网页登录码")}
               <input
                 required
                 autoComplete="off"
@@ -127,20 +145,20 @@ export function LoginForm() {
         )}
         {error && (
           <p role="alert" className="mt-4 text-sm text-[var(--positive)]">
-            {error}
+            {t(error)}
           </p>
         )}
         <button
           disabled={busy}
           className="mt-6 h-12 w-full rounded-full bg-[var(--action-bg)] font-bold text-[var(--action-text)] disabled:opacity-50"
         >
-          {busy ? "正在登录…" : "登录"}
+          {busy ? t("正在登录…") : t("登录")}
         </button>
         <a
           href="/demo/"
           className="mt-5 block text-center text-sm text-[#929292]"
         >
-          查看公开演示
+          {t("查看公开演示")}
         </a>
       </form>
     </main>

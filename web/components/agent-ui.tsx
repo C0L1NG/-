@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 
 import { RotateCcw, ShoppingBag, UsersRound, X } from "lucide-react";
 import { useEffect, useRef } from "react";
@@ -19,19 +20,14 @@ export function Skeleton({ className = "" }: { className?: string }) {
   );
 }
 export function PageHeading({
-  eyebrow,
   title,
   subtitle,
 }: {
-  eyebrow: string;
   title: string;
   subtitle: string;
 }) {
   return (
     <header className="mb-6 border-b border-[var(--agent-line)] pb-5">
-      <p className="mb-2 text-[10px] uppercase tracking-[0.12em] text-[var(--agent-muted)]">
-        {eyebrow}
-      </p>
       <h1 className="text-[26px] font-semibold tracking-tight text-[var(--agent-text)]">
         {title}
       </h1>
@@ -50,6 +46,7 @@ export function LedgerRow({
   hidden?: boolean;
   onClick?: () => void;
 }) {
+  const { t } = useWorkspaceLanguage();
   const refund = item.entryType === "refund";
   const own = item.roleType === "PROMOTER";
   return (
@@ -69,14 +66,14 @@ export function LedgerRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[14px] font-semibold text-[var(--agent-text)]">
-          {refund ? "退款冲正" : own ? "自己出单" : "团队奖励"}{" "}
+          {refund ? t("退款冲正") : own ? t("自己出单") : t("团队奖励")}{" "}
           <span className="font-mono text-[11px] font-medium text-[var(--agent-muted)]">
             #{item.orderNo.split("-").at(-1)}
           </span>
         </span>
         <span className="mt-1.5 block text-[12px] leading-5 text-[var(--agent-muted)]">
-          {item.ratePercent}% {own ? "自身出单" : "团队奖励"} ·{" "}
-          {item.settlementStatus === "REVERSED" ? "已冲正" : "已结算"}
+          {item.ratePercent}% {own ? t("自身出单") : t("团队奖励")} ·{" "}
+          {item.settlementStatus === "REVERSED" ? t("已冲正") : t("已结算")}
           <span className="ml-1 inline-block whitespace-nowrap text-[11px]">
             · {item.settledAt.slice(5, 10)} {item.settledAt.slice(11, 16)} UTC
           </span>
@@ -93,7 +90,7 @@ export function LedgerRow({
         }
       >
         {item.settlementStatus === "REVERSED" && !refund && !hidden
-          ? "原 "
+          ? t("原 ")
           : ""}
         {displayAmount(
           item.commissionAmount,
@@ -113,6 +110,7 @@ export function Sheet({
   children: React.ReactNode;
   onClose: () => void;
 }) {
+  const { t } = useWorkspaceLanguage();
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -177,7 +175,7 @@ export function Sheet({
         aria-modal="true"
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
-        className="mb-2 max-h-[90dvh] overflow-y-auto w-full max-w-[430px] rounded-t-2xl sm:rounded-xl border border-[var(--agent-line,rgba(255,255,255,0.08))] bg-[var(--agent-surface-raised,#191919)] p-6 pb-[max(26px,env(safe-area-inset-bottom))] text-[var(--agent-text,#F5F5F5)] "
+        className="mb-2 max-h-[90dvh] w-full max-w-[430px] overflow-y-auto rounded-t-2xl border border-[var(--agent-line,var(--console-line))] bg-[var(--agent-surface-raised,var(--console-surface))] p-6 pb-[max(26px,env(safe-area-inset-bottom))] text-[var(--agent-text,var(--console-text))] sm:rounded-xl"
       >
         <div className="mb-5 flex items-center justify-between">
           <h2 className="text-[18px] font-extrabold tracking-[-0.04em]">
@@ -186,8 +184,8 @@ export function Sheet({
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭"
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--agent-soft,#242424)] text-[var(--agent-muted,#929292)]"
+            aria-label={t("关闭")}
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--agent-soft,var(--console-soft))] text-[var(--agent-muted,var(--console-muted))]"
           >
             <X size={17} />
           </button>
@@ -206,33 +204,34 @@ export function LedgerDetail({
   onClose: () => void;
   hidden?: boolean;
 }) {
+  const { t } = useWorkspaceLanguage();
   return (
-    <Sheet title="分润详情" onClose={onClose}>
+    <Sheet title={t("分润详情")} onClose={onClose}>
       <div className={panel + " space-y-4 p-5 text-[13px]"}>
         <div className="flex justify-between gap-3">
-          <span className="text-[var(--agent-muted)]">订单编号</span>
+          <span className="text-[var(--agent-muted)]">{t("订单编号")}</span>
           <span className="break-all text-right font-mono">{item.orderNo}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-[var(--agent-muted)]">订单利润池</span>
+          <span className="text-[var(--agent-muted)]">{t("订单利润池")}</span>
           <span className="font-mono">
             {displayAmount(item.orderProfitAmount, hidden)}
           </span>
         </div>
         <div className="flex justify-between">
-          <span className="text-[var(--agent-muted)]">分润来源</span>
+          <span className="text-[var(--agent-muted)]">{t("分润来源")}</span>
           <span>
-            {item.roleType === "PROMOTER" ? "自己出单" : "团队奖励"} ·{" "}
+            {item.roleType === "PROMOTER" ? t("自己出单") : t("团队奖励")} ·{" "}
             {item.ratePercent}%
           </span>
         </div>
         <div className="flex justify-between">
           <span className="text-[var(--agent-muted)]">
             {item.entryType === "refund"
-              ? "退款扣回"
+              ? t("退款扣回")
               : item.settlementStatus === "REVERSED"
-                ? "原入账金额（已冲正）"
-                : "实际入账"}
+                ? t("原入账金额（已冲正）")
+                : t("实际入账")}
           </span>
           <span
             className={
@@ -251,7 +250,7 @@ export function LedgerDetail({
         </div>
         <div className="flex justify-between">
           <span className="text-[var(--agent-muted)]">
-            {item.entryType === "refund" ? "冲正时间" : "结算时间"}
+            {item.entryType === "refund" ? t("冲正时间") : t("结算时间")}
           </span>
           <span className="font-mono">
             {item.settledAt.slice(0, 16).replace("T", " ")} UTC

@@ -1,8 +1,10 @@
 <view class="page referral-page">
-  <view class="eyebrow">SHARE YOUR SPACE</view>
-  <view class="title">邀请伙伴，一起向前。</view>
-  <view class="subtitle">扫码加入你的直属团队，专属关系自动记录。</view>
-  <view class="poster-card"><canvas canvas-id="poster" class="poster-canvas"></canvas></view>
-  <button class="button" disabled="{{!posterPath}}" bindtap="savePoster">保存分享海报</button>
-  <view class="code-line">专属邀请码 <text class="mono">{{referral ? referral.referralCode : '生成中…'}}</text></view>
+  <view class="locale-row"><button class="locale-toggle" bindtap="toggleLanguage">{{copy.languageButton}}</button></view>
+
+  <view class="title">{{copy['专属推广海报']}}</view>
+  <view class="muted">{{copy['扫码加入直属团队']}}</view>
+  <view class="poster-card"><canvas type="2d" id="poster" class="poster-canvas"/></view>
+  <view wx:if="{{error}}" class="error">{{error}} <button class="secondary" bindtap="load">{{copy['重新生成']}}</button></view>
+  <button class="button" loading="{{loading}}" disabled="{{loading || !canSave}}" bindtap="savePoster">{{copy['保存分享海报']}}</button>
+  <view wx:if="{{referral}}" class="code-line">{{copy['专属邀请码']}} <text class="mono">{{referral.referralCode}}</text></view>
 </view>

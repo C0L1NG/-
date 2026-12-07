@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { useEffect, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { adminGet } from "@/lib/admin-api";
@@ -22,6 +23,7 @@ export function AdminOperations({
   compact?: boolean;
 }) {
   const { revision, refresh } = useLiveRefresh(!demo);
+  const { t } = useWorkspaceLanguage();
   const [data, setData] = useState<OperationsSummary | null>(null),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(!demo),
@@ -86,29 +88,29 @@ export function AdminOperations({
     data.pendingPaymentEvents === 0;
   return (
     <section
-      aria-label="资金待办"
+      aria-label={t("资金待办")}
       className={compact ? "console-queue space-y-3" : "space-y-3"}
     >
       <div className="queue-heading flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-bold">资金待办</h2>
+        <h2 className="text-base font-bold">{t("资金待办")}</h2>
         <RefreshStatus demo={demo} busy={loading} at={at} onRefresh={refresh} />
       </div>
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-white/10 bg-[var(--console-surface)] p-4 text-sm text-[var(--console-text)]"
+          className="rounded-lg border border-[var(--console-line)] bg-[var(--console-surface)] p-4 text-sm text-[var(--console-text)]"
         >
-          {error}
+          {t(error)}
         </p>
       ) : clear && compact ? (
         <div className="queue-clear">
           <span className="queue-health-dot" />
-          <strong>当前没有待处理事项</strong>
-          <p>提现、收款账户与支付通知均已处理。</p>
+          <strong>{t("当前没有待处理事项")}</strong>
+          <p>{t("提现、收款账户与支付通知均已处理。")}</p>
           <button
             onClick={() => onSelect({ tab: "review", nonce: Date.now() })}
           >
-            查看处理记录 ↗
+            {t("查看处理记录 ↗")}
           </button>
         </div>
       ) : (
@@ -122,10 +124,10 @@ export function AdminOperations({
               className="queue-item rounded-3xl border border-transparent bg-[var(--console-surface)] p-4 text-left transition-colors hover:bg-[var(--console-raised)] disabled:opacity-50"
             >
               <span className="flex items-center justify-between gap-2 text-xs text-[var(--console-muted)]">
-                {entry.label}
+                {t(entry.label)}
                 <ArrowUpRight size={14} />
               </span>
-              <strong className="mt-3 block font-mono text-2xl text-white">
+              <strong className="mt-3 block font-mono text-2xl text-[var(--console-text)]">
                 {entry.count ?? "—"}
               </strong>
             </button>
@@ -143,7 +145,7 @@ export function AdminOperations({
           }
           className="min-h-11 text-sm text-[var(--positive)]"
         >
-          另有 {data?.pendingPaymentEvents} 笔已验签通知等待处理 →
+          {t("另有")} {data?.pendingPaymentEvents} {t("笔已验签通知等待处理 →")}
         </button>
       )}
     </section>

@@ -70,6 +70,8 @@ async def run(browser_name, output):
             state = {
                 "referral_failure": True,
                 "overview_failure": True,
+                "mobile_overview_status": 200,
+                "audit_queries": [],
                 "changed": False,
                 "withdrawals": [],
                 "posts": 0,
@@ -88,6 +90,9 @@ async def run(browser_name, output):
             ]
             account_id = "11111111-1111-4111-8111-111111111111"
             state["owner"] = account_id
+            release_post = asyncio.Event()
+            release_post.set()
+            started_post = asyncio.Event()
             wallet = {**data["agent"]["wallet"], "balance": "1000.00", "debtBalance": "0.00"}
 
             async def route_api(route):
@@ -126,12 +131,13 @@ async def run(browser_name, output):
                         "teamEarnings": "0.00",
                     }
                 elif path == "/api/admin/overview":
-                    value, status = (
-                        ({"code": "TEST_FAILURE"}, 500)
-                        if state["overview_failure"]
-                        else (data["overview"], 200)
-                    )
-                elif path == "/api/admin/commission-audit":
+                    if state["overview_failure"]:
+                        value, status = {"code": "TEST_FAILURE"}, 500
+                    else:
+                        status = state["mobile_overview_status"]
+                        value = data["overview"] if status == 200 else {"code": "TEST_FAILURE"}
+                elif path in {"/api/admin/commission-audit", "/api/admin/commission-audit/details"}:
+                    state["audit_queries"].append(params)
                     page = int(params.get("page", ["1"])[0])
                     value = {
                         "items": data["audit"],
@@ -139,6 +145,30 @@ async def run(browser_name, output):
                         "pageSize": 8,
                         "total": 16,
                         "totalPages": 2,
+                    }
+                elif path == "/api/admin/team-network/details":
+                    child = "parentId" in params
+                    value = {
+                        "items": [
+                            {
+                                "id": "child" if child else "mentor",
+                                "displayName": "验收二级代理" if child else "验收一级代理",
+                                "walletAvailable": True,
+                                "balance": "345.67" if child else "901.23",
+                                "totalEarned": "500.00",
+                                "referralCode": None,
+                                "teamGmv": "1000.00",
+                                "teamPlatformContribution": "44.00",
+                                "ownOrderCount": 1,
+                                "ownGmv": "55.00",
+                                "mentorPaidUp": "21.00",
+                                "teamSize": 0 if child else 1,
+                            }
+                        ],
+                        "page": 1,
+                        "pageSize": 20,
+                        "total": 1,
+                        "totalPages": 1,
                     }
                 elif path.endswith("/payout-accounts"):
                     value = {
@@ -150,6 +180,21 @@ async def run(browser_name, output):
                                 "label": "测试收款账户",
                             }
                         ]
+                    }
+                elif path.startswith("/api/admin/withdrawals/") and path.endswith(
+                    "/payout-details"
+                ):
+                    value = {
+                        "ownerName": "验收收款人",
+                        "accountLabel": "验收账户",
+                        "accountReference": "vault_demo_1234",
+                        "provider": "bank",
+                        "amount": "10.00",
+                        "frozenBalance": "10.00",
+                        "debtBalance": "0.00",
+                        "history": [],
+                        "version": 1,
+                        "withdrawalId": account_id,
                     }
                 elif path.endswith("/wallet"):
                     value = wallet
@@ -165,7 +210,11 @@ async def run(browser_name, output):
                         "createdAt": "2026-10-29T02:00:00Z",
                         "payoutReference": None,
                     }
-                    state["intents"][body["idempotencyKey"]] = item
+                    state["intents"][body["idempotencyKey"]] = dict(
+                        item, accountId=body["accountId"]
+                    )
+                    started_post.set()
+                    await release_post.wait()
                     await route.abort("failed")  # Accepted by simulated server; response lost.
                     return
                 elif path == "/api/admin/withdrawals":
@@ -208,6 +257,8 @@ async def run(browser_name, output):
                     channel="chrome" if browser_name == "chrome" else None
                 )
                 context = await browser.new_context(viewport={"width": 375, "height": 812})
+                # This suite inspects exact amounts; privacy persistence has its own regression.
+                await context.add_init_script("localStorage.setItem('agent-hide-amounts', 'false')")
                 await context.route("**/api/**", route_api)
                 page = await context.new_page()
                 errors = []
@@ -244,10 +295,119 @@ async def run(browser_name, output):
                 await expect(page.get_by_role("heading", name="订单分账记录")).to_be_visible()
                 assert parse_qs(urlsplit(page.url).query).get("page") == ["2"]
                 results["task_url_restores_workspace_page_and_period"] = True
+                await page.goto(base + "/admin/pc/?view=audit&from=2026-09-01&to=2026-10-01")
+                await expect(
+                    page.get_by_role("button", name="自定义", exact=True)
+                ).to_have_attribute("aria-pressed", "true")
+                await expect(page.get_by_label("开始日期")).to_have_value("2026-09-01")
+                await expect(page.get_by_label("结束日期")).to_have_value("2026-09-30")
+                results["audit_restores_inclusive_date_controls"] = True
+
+                state["withdrawals"] = [
+                    {
+                        "id": account_id,
+                        "amount": "10.00",
+                        "status": "pending",
+                        "userName": "验收收款人",
+                        "accountScope": "agent",
+                        "createdAt": "2026-12-01T00:00:00Z",
+                    }
+                ]
+                for width, route in [
+                    (390, "/admin/mobile/treasury/"),
+                    (1440, "/admin/pc/?view=treasury"),
+                ]:
+                    await page.set_viewport_size({"width": width, "height": 900})
+                    await page.goto(base + route)
+                    await page.get_by_role("button", name="查看付款账户", exact=True).click()
+                    payout = page.get_by_role("dialog", name="核对付款账户")
+                    owner = payout.get_by_text("验收收款人", exact=True)
+                    await expect(owner).to_be_visible()
+                    await expect(payout.get_by_text("••••1234")).to_be_visible()
+                    ratio = await owner.evaluate(r"""element => {
+                        function luminance(color) {
+                            return color.match(/\d+/g).slice(0, 3).map(Number)
+                                .map(x => x / 255)
+                                .map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
+                                .reduce((value, x, i) => value + x * [0.2126, 0.7152, 0.0722][i], 0);
+                        }
+                        const foreground = luminance(getComputedStyle(element).color);
+                        const surface = luminance(getComputedStyle(element.parentElement).backgroundColor);
+                        return (Math.max(foreground, surface) + 0.05) / (Math.min(foreground, surface) + 0.05);
+                    }""")
+                    assert ratio >= 4.5, (width, ratio)
+                state["withdrawals"] = []
+                results["payout_owner_contrast_across_desktop_and_mobile"] = True
+
+                await page.goto(base + "/admin/mobile/audit/")
+                await page.get_by_role("button", name="自定义", exact=True).click()
+                await page.get_by_label("开始日期").fill("2026-12-01")
+                await page.get_by_role("button", name="应用日期 · UTC").click()
+                for _ in range(50):
+                    if state["audit_queries"][-1].get("from") == ["2026-12-01"]:
+                        break
+                    await asyncio.sleep(0.05)
+                latest = state["audit_queries"][-1]
+                assert latest["from"] == ["2026-12-01"] and "to" not in latest
+                results["mobile_audit_omits_unselected_date"] = True
+
+                state["overview_failure"] = False
+                await page.goto(base + "/admin/mobile/")
+                overview = page.get_by_role("region", name="平台净收益池")
+                await expect(overview).to_be_visible()
+                state["mobile_overview_status"] = 401
+                await page.get_by_role("button", name="刷新当前页面").first.click()
+                denial = page.get_by_text("管理会话已失效，请重新登录。", exact=True)
+                await expect(denial).to_be_visible()
+                await expect(overview).to_have_count(0)
+                state["mobile_overview_status"] = 503
+                async with page.expect_response(
+                    lambda response: "/api/admin/overview" in response.url
+                    and response.status == 503
+                ):
+                    await denial.click()
+                await expect(denial).to_be_visible()
+                await expect(overview).to_have_count(0)
+                state["mobile_overview_status"] = 200
+                await denial.click()
+                await expect(overview).to_be_visible()
+                state["overview_failure"] = True
+                results["revoked_admin_cache_stays_hidden_during_outage"] = True
+
+                for width, route in [
+                    (390, "/admin/mobile/team/"),
+                    (1440, "/admin/pc/?view=network"),
+                ]:
+                    await page.set_viewport_size({"width": width, "height": 900})
+                    await page.goto(base + route)
+                    await page.get_by_role("button", name="展开 验收一级代理 的直属团队").click()
+                    child = page.get_by_role("button", name="验收二级代理", exact=False)
+                    await child.focus()
+                    await child.press("Enter")
+                    detail = page.get_by_role("dialog" if width == 390 else "complementary").filter(
+                        has_text="验收二级代理"
+                    )
+                    await expect(detail.get_by_text("¥345.67", exact=True)).to_be_visible()
+                    if width == 390:
+                        await page.get_by_role("button", name="关闭").click()
+                        await expect(child).to_be_focused()
+                results["visible_second_level_wallet_and_focus_on_both_viewports"] = True
 
                 await page.goto(base + "/admin/pc/?view=treasury&fundsTab=withdraw")
                 amount = page.get_by_label("提现金额", exact=True)
                 await amount.fill("12.30")
+                await page.evaluate("""() => {
+                    window.originalWrite = Storage.prototype.setItem;
+                    Storage.prototype.setItem = function(key, value) {
+                      if (this === localStorage && key.startsWith('withdrawal-intent:')) throw new Error('quota');
+                      return window.originalWrite.call(this, key, value);
+                    };
+                }""")
+                await page.get_by_role("button", name="提交提现申请", exact=True).click()
+                await expect(page.get_by_text("本次请求尚未发送", exact=False)).to_be_visible()
+                assert state["posts"] == 0
+                await page.evaluate("() => { Storage.prototype.setItem = window.originalWrite; }")
+                results["storage_write_failure_prevents_withdrawal"] = True
                 await page.get_by_role("button", name="提交提现申请", exact=True).click()
                 await expect(
                     page.get_by_role("button", name="核对上次申请结果", exact=True)
@@ -256,16 +416,66 @@ async def run(browser_name, output):
                 state["owner"] = "33333333-3333-4333-8333-333333333333"
                 await page.reload()
                 await expect(page.get_by_label("提现金额", exact=True)).to_have_value("")
-                await expect(page.get_by_text("已找回申请", exact=False)).to_have_count(0)
+                await expect(page.get_by_text("申请结果", exact=False)).to_have_count(0)
                 state["owner"] = account_id
-                await page.reload()
-                await expect(page.get_by_text("已找回申请", exact=False)).to_be_visible()
+                await page.close()
+                page = await context.new_page()
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                await page.goto(base + "/admin/pc/?view=treasury&fundsTab=withdraw")
+                await expect(page.get_by_text("申请结果", exact=False)).to_be_visible()
                 results["account_switch_does_not_reuse_previous_intent"] = True
                 assert state["posts"] == 1
-                results["unknown_withdrawal_recovers_after_reload_without_duplicate"] = True
+                results["unknown_withdrawal_recovers_after_tab_close_without_duplicate"] = True
 
+                second_tab = await context.new_page()
+                treasury = base + "/admin/pc/?view=treasury&fundsTab=withdraw"
+                await second_tab.goto(treasury)
+                request_button = page.get_by_role("button", name="提交提现申请", exact=True)
+                await page.get_by_label("提现金额", exact=True).fill("10.00")
+                await second_tab.get_by_label("提现金额", exact=True).fill("10.00")
+                release_post.clear()
+                started_post.clear()
+                try:
+                    await request_button.click()
+                    await asyncio.wait_for(started_post.wait(), timeout=5)
+                    await second_tab.get_by_role("button", name="提交提现申请", exact=True).click()
+                    await expect(
+                        second_tab.get_by_role("alert").filter(has_text="另一个页面正在核对提现")
+                    ).to_be_visible()
+                    assert state["posts"] == 2
+                finally:
+                    release_post.set()
+                await expect(
+                    page.get_by_role("button", name="核对上次申请结果", exact=True)
+                ).to_be_visible()
+                await page.get_by_role("button", name="核对上次申请结果", exact=True).click()
+                await expect(page.get_by_text("申请结果", exact=False)).to_be_visible()
+                await second_tab.close()
+                assert state["posts"] == 2
+                results["parallel_tabs_do_not_duplicate_withdrawals"] = True
+
+                await page.add_init_script("""(() => {
+                    if (!localStorage.getItem('qa-block-intent-read')) return;
+                    const original = Storage.prototype.getItem;
+                    Storage.prototype.getItem = function(key) {
+                      if (this === localStorage && key.startsWith('withdrawal-intent:') && localStorage.getItem('qa-block-intent-read'))
+                        throw new Error('storage unavailable');
+                      return original.call(this, key);
+                    };
+                })()""")
+                await page.evaluate("localStorage.setItem('qa-block-intent-read', '1')")
+                await page.reload()
+                await expect(page.get_by_text("无法读取上次提现申请", exact=False)).to_be_visible()
+                submit = page.get_by_role("button", name="提交提现申请", exact=True)
+                await expect(submit).to_be_disabled()
+                await page.evaluate("localStorage.removeItem('qa-block-intent-read')")
+                await page.get_by_role("button", name="重新读取账户").click()
+                await expect(submit).to_be_enabled()
+                assert state["posts"] == 2
+                results["storage_read_failure_blocks_until_recovered"] = True
                 state["overview_failure"] = False
                 state["referral_failure"] = False
+                await page.set_viewport_size({"width": 1440, "height": 1000})
                 await page.goto(base + "/admin/pc/?view=overview")
                 await page.get_by_text("平台可用余额", exact=False).first.wait_for()
                 await page.screenshot(path=str(output / "admin-1440.png"), full_page=True)
@@ -278,6 +488,19 @@ async def run(browser_name, output):
                     await page.evaluate("document.fonts.ready")
                     assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     await page.screenshot(path=str(output / f"agent-{width}.png"), full_page=True)
+                await page.get_by_role("button", name="English", exact=True).click()
+                await expect(page.locator("html")).to_have_attribute("lang", "en")
+                agent_nav = page.get_by_role("navigation", name="Partner navigation")
+                await expect(agent_nav.get_by_role("link")).to_have_count(4)
+                await agent_nav.get_by_role("link", name="Activity", exact=True).click()
+                await expect(
+                    page.get_by_role("heading", name="Commission activity")
+                ).to_be_visible()
+                await page.reload()
+                await expect(page.locator("html")).to_have_attribute("lang", "en")
+                await page.goto(base + "/admin/mobile/")
+                await expect(page.get_by_role("navigation").get_by_role("link")).to_have_count(3)
+                results["english_preferences_and_both_bottom_navs"] = True
                 assert not errors, errors
                 results["mobile_375_430_no_horizontal_overflow"] = True
                 results["javascript_page_errors"] = errors

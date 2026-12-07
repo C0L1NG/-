@@ -1,3 +1,4 @@
+const { translate } = require("./locale");
 const STORAGE_KEY = "agent_amounts_hidden";
 
 function readPrivacy() {
@@ -18,7 +19,10 @@ function togglePrivacy(page) {
   try {
     wx.setStorageSync(STORAGE_KEY, hidden);
   } catch (_) {
-    wx.showToast({ title: "隐私设置保存失败，请重试", icon: "none" });
+    wx.showToast({
+      title: translate("隐私设置保存失败，请重试"),
+      icon: "none",
+    });
     return;
   }
   page.setData({ hidden });

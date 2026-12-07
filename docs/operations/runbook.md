@@ -1,6 +1,6 @@
 # 运行、迁移与恢复手册
 
-适用版本：Alembic `20261029_hardening`，2026-10-30 完成整改。业务仍为模块化单体，API、恢复任务和 Web 分别运行。
+适用版本为 Alembic `20261202_payout_decision_time`。API、恢复任务和 Web 分别运行。
 
 ## 数据库迁移
 
@@ -33,6 +33,8 @@ python_backend/.venv/bin/python python_backend/tools/migrate.py check
 4. 启动 API，检查 `/health/ready`；它验证数据库和迁移版本。
 5. 启动独立 worker，检查两个任务成功周期及待处理队列。
 6. 启动 Web，验证管理员登录、代理票据兑换、资金查询和只读审计；再开放流量。
+
+小程序候选版本使用相同的提交号运行 GitHub Actions 的 **Compile WeChat release candidate**。在仓库配置两套测试小程序的变量 `AGENT_WX_CI_APP_ID`、`ADMIN_WX_CI_APP_ID`，以及对应的 CI 私钥 Secrets `AGENT_WX_CI_KEY`、`ADMIN_WX_CI_KEY`。工作流调用官方 `getCompiledResult` 生成本地编译产物。两个工程编译完成后，用测试设备核对登录及审计展开。日常 CI 同时运行 WXML 绑定检查，发现未闭合表达式即报错。[微信小程序 CI 文档](https://github.com/wechat-miniprogram/miniprogram-ci-dist#获取本地编译后的代码包)
 
 API 和 worker 必须使用相同数据库、JWT 配置和渠道参数。Next 与 API 使用同一 BFF_CONTEXT_SECRET。Web 两个 API 地址指向现行 Python 服务，WEB_ORIGIN 是浏览器实际 HTTPS origin。数据库、JWT、BFF、渠道签名分别使用独立随机秘密。
 

@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import Link from "next/link";
 import {
   ArrowDownToLine,
@@ -19,6 +20,7 @@ import { WithdrawalPanel } from "./withdrawal-panel";
 import { Skeleton } from "./admin-dark-ui";
 import { useAdminMobile } from "./admin-mobile-context";
 export function AdminMobileHome() {
+  const { t } = useWorkspaceLanguage();
   const { demo, all, day, loading, notify, refresh, revision, updatedAt } =
     useAdminMobile();
   const router = useRouter();
@@ -30,7 +32,11 @@ export function AdminMobileHome() {
     setExporting(true);
     try {
       const count = await exportAdminAudit(demo);
-      notify(count === null ? "对账文件已生成" : `已导出 ${count} 笔演示订单`);
+      notify(
+        count === null
+          ? "对账文件已生成"
+          : t("已导出 {count} 笔演示订单").replace("{count}", String(count)),
+      );
     } catch (e) {
       notify(e instanceof Error ? e.message : "导出失败，请重试");
     } finally {
@@ -45,17 +51,17 @@ export function AdminMobileHome() {
             CONSOLE<span className="ml-1 text-[var(--positive)]">▰</span>
           </span>
           <p className="mt-1 text-xs text-[var(--console-muted)]">
-            老板总控 · 超级管理员
+            {t("老板总控 · 超级管理员")}
           </p>
         </div>
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#252525] text-xs font-semibold">
-          老板
+        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--console-raised)] text-xs font-semibold">
+          {t("老板")}
         </span>
       </header>
-      <section aria-label="平台净收益池" className="owner-balance py-7">
+      <section aria-label={t("平台净收益池")} className="owner-balance py-7">
         <h1 className="text-sm font-normal text-[var(--console-muted)]">
-          平台净收益{" "}
-          <span className="ml-2 rounded border border-[#333] px-1.5 py-0.5 font-mono text-[11px] text-white">
+          {t("平台净收益")}{" "}
+          <span className="ml-2 rounded border border-[var(--console-line)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--console-text)]">
             30%
           </span>
         </h1>
@@ -68,13 +74,15 @@ export function AdminMobileHome() {
               fontSize: `clamp(22px, ${Math.min(10.5, 118 / amount.length)}vw, 44px)`,
             }}
           >
-            <span className="mr-1 text-[.7em] text-[#888]">¥</span>
+            <span className="mr-1 text-[.7em] text-[var(--console-muted)]">
+              ¥
+            </span>
             {amount}
           </p>
         )}
         <p className="mt-3 flex items-center gap-1.5 text-xs text-[var(--console-muted)]">
           <ShieldCheck size={13} className="text-[var(--positive)]" />
-          累计净分成 · 已扣除退款冲正
+          {t("累计净分成 · 已扣除退款冲正")}
         </p>
         <div className="mt-6 grid grid-cols-2 gap-3">
           <button
@@ -82,7 +90,7 @@ export function AdminMobileHome() {
             onClick={() => setWithdrawOpen(true)}
           >
             <ArrowDownToLine size={16} />
-            商户提现
+            {t("商户提现")}
           </button>
           <button
             className="exchange-secondary"
@@ -90,7 +98,7 @@ export function AdminMobileHome() {
             disabled={exporting}
           >
             <Download size={16} />
-            {exporting ? "正在导出…" : "对账导出"}
+            {exporting ? t("正在导出…") : t("对账导出")}
           </button>
         </div>
       </section>
@@ -105,30 +113,40 @@ export function AdminMobileHome() {
       </div>
       <section className="owner-day mt-6 py-5">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">今日运行</h2>
+          <h2 className="text-base font-semibold">{t("今日运行")}</h2>
           <span className="text-[11px] text-[var(--console-dim)]">
-            UTC 今日
+            {t("UTC 今日")}
           </span>
         </div>
         <div className="mt-5">
-          <p className="text-xs text-[var(--console-muted)]">平台抽成收入</p>
+          <p className="text-xs text-[var(--console-muted)]">
+            {t("平台抽成收入")}
+          </p>
           <p className="financial-number mt-2 font-mono text-2xl font-semibold text-[var(--positive)]">
             {loading ? "—" : displayAmount(day?.platformTotalRevenue)}
           </p>
         </div>
         <div className="mt-5 grid grid-cols-2 divide-x divide-[#292929]">
           <div>
-            <p className="text-xs text-[var(--console-muted)]">全网成单</p>
+            <p className="text-xs text-[var(--console-muted)]">
+              {t("全网成单")}
+            </p>
             <p className="mt-2 font-mono text-xl">
               {day?.paidOrderCount ?? "—"}
-              <span className="ml-2 text-xs text-[#888]">笔</span>
+              <span className="ml-2 text-xs text-[var(--console-muted)]">
+                {t("笔")}
+              </span>
             </p>
           </div>
           <div className="pl-5">
-            <p className="text-xs text-[var(--console-muted)]">活跃出单代理</p>
+            <p className="text-xs text-[var(--console-muted)]">
+              {t("活跃出单代理")}
+            </p>
             <p className="mt-2 font-mono text-xl">
               {day?.activePromoterCount ?? "—"}
-              <span className="ml-2 text-xs text-[#888]">人</span>
+              <span className="ml-2 text-xs text-[var(--console-muted)]">
+                {t("人")}
+              </span>
             </p>
           </div>
         </div>
@@ -153,8 +171,8 @@ export function AdminMobileHome() {
       </div>
       <section className="mt-7">
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-semibold">全网规模</h2>
-          <Link href="/admin/mobile/team/" aria-label="查看代理网络">
+          <h2 className="text-base font-semibold">{t("全网规模")}</h2>
+          <Link href="/admin/mobile/team/" aria-label={t("查看代理网络")}>
             <ArrowUpRight size={17} />
           </Link>
         </div>
@@ -163,10 +181,10 @@ export function AdminMobileHome() {
           { label: "代理净分成", value: all?.agentCommissionPool },
         ].map((item) => (
           <div
-            key={item.label}
-            className="flex items-center justify-between gap-3 border-b border-[#262626] py-4 text-sm"
+            key={t(item.label)}
+            className="flex items-center justify-between gap-3 border-b border-[var(--console-line)] py-4 text-sm"
           >
-            <span className="text-[var(--console-muted)]">{item.label}</span>
+            <span className="text-[var(--console-muted)]">{t(item.label)}</span>
             <strong className="break-all text-right font-mono text-sm font-medium">
               {displayAmount(item.value)}
             </strong>
@@ -176,12 +194,12 @@ export function AdminMobileHome() {
           href="/admin/mobile/audit/"
           className="mt-4 flex min-h-11 items-center justify-between text-sm"
         >
-          查看全网分账
+          {t("查看全网分账")}
           <ChevronRight size={16} />
         </Link>
       </section>
       {withdrawOpen && (
-        <Sheet title="商户资金提现" onClose={() => setWithdrawOpen(false)}>
+        <Sheet title={t("商户资金提现")} onClose={() => setWithdrawOpen(false)}>
           <WithdrawalPanel scope="admin" demo={demo} onComplete={refresh} />
         </Sheet>
       )}

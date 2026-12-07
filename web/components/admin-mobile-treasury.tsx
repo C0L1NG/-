@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { useMemo } from "react";
@@ -7,6 +8,7 @@ import { useAdminMobile } from "./admin-mobile-context";
 import { AdminTreasury } from "./admin-treasury";
 import type { TreasuryFocus } from "./admin-operations";
 export function AdminMobileTreasury() {
+  const { t } = useWorkspaceLanguage();
   const { demo, refresh, revision } = useAdminMobile();
   const params = useSearchParams();
   const tab = params.get("tab"),
@@ -31,7 +33,7 @@ export function AdminMobileTreasury() {
         className="mb-5 inline-flex min-h-11 items-center gap-2 text-sm text-[var(--console-muted)]"
       >
         <ArrowLeft size={16} />
-        返回大盘
+        {t("返回大盘")}
       </Link>
       <AdminTreasury
         demo={demo}
@@ -40,5 +42,14 @@ export function AdminMobileTreasury() {
         onComplete={refresh}
       />
     </>
+  );
+}
+
+export function TreasuryLoading() {
+  const { t } = useWorkspaceLanguage();
+  return (
+    <p className="text-sm text-[var(--console-muted)]">
+      {t("正在读取资金待办…")}
+    </p>
   );
 }
