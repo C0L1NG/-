@@ -243,6 +243,17 @@ class WalletState(Contract):
     totalEarned: str
 
 
+class WithdrawalEligibility(WalletState):
+    blockReason: (
+        Literal["REFUND_REVIEW_REQUIRED", "REFUND_DEBT_BLOCKS_PAYOUT", "INSUFFICIENT_BALANCE"]
+        | None
+    )
+
+
+class AgentWithdrawalEligibility(WithdrawalEligibility):
+    todayNetEarnings: str
+
+
 class OperationsSummary(Contract):
     pendingWithdrawals: int
     processingWithdrawals: int
@@ -330,6 +341,21 @@ class PayoutDetails(Contract):
     frozenBalance: str
     payoutBlocked: bool
     history: list[WithdrawalActionData]
+
+
+class WithdrawalReviewAction(WithdrawalActionData):
+    previousClaimantId: str | None = None
+
+
+class PayoutReviewDetails(PayoutDetails):
+    history: list[WithdrawalReviewAction]
+    canTakeOver: bool
+    payoutBlockReason: (
+        Literal[
+            "REFUND_REVIEW_REQUIRED", "REFUND_DEBT_BLOCKS_PAYOUT", "ACCOUNT_RECONCILIATION_REQUIRED"
+        ]
+        | None
+    ) = None
 
 
 class PendingAccount(PayoutAccountData):

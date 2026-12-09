@@ -29,6 +29,13 @@ export async function agentGet<T>(
   return response.json() as Promise<T>;
 }
 
+export const payoutBlockMessages = {
+  REFUND_REVIEW_REQUIRED: "有退款正在核对，请等待核对完成后继续操作。",
+  REFUND_DEBT_BLOCKS_PAYOUT: "账户存在退款待追偿，请先核对。",
+  ACCOUNT_RECONCILIATION_REQUIRED: "冻结余额与账目不一致，请先对账。",
+  INSUFFICIENT_BALANCE: "没有可用余额可以提现。",
+};
+
 export async function apiPost<T>(
   path: string,
   body: unknown,
@@ -50,6 +57,8 @@ export async function apiPost<T>(
     IDEMPOTENCY_CONFLICT: "申请内容与原记录不一致，请先核对原申请结果。",
     WITHDRAWAL_CLAIMED_BY_ANOTHER_ADMIN:
       "此笔提现已由其他管理员处理，请刷新记录。",
+    WITHDRAWAL_VERSION_CONFLICT: "提现状态已更新，请核对最新记录。",
+    WITHDRAWAL_TAKEOVER_UNAVAILABLE: "此笔提现的经办状态已变更。",
     PAYOUT_REFERENCE_CONFLICT: "付款凭据与已有记录不一致，请核对。",
     SESSION_REVOKED: "登录状态已失效，请重新登录。",
   };

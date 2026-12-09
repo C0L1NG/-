@@ -9,14 +9,14 @@ import {
 import { matchesWithdrawal } from "../../design/withdrawal-recovery.cjs";
 import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { useEffect, useRef, useState } from "react";
-import { AgentApiError, apiPost } from "@/lib/api";
+import { AgentApiError, apiPost, payoutBlockMessages } from "@/lib/api";
 import { WithdrawalHistory, withdrawalStatus } from "./withdrawal-history";
 import { displayAmount } from "@/lib/money";
 import type {
   PayoutAccountData,
   PayoutAccountDecisions,
   RejectedPayoutAccount,
-  WalletState,
+  WithdrawalEligibility,
   WithdrawalData,
   WithdrawalIntentData,
 } from "@/lib/api-contract.generated";
@@ -40,7 +40,7 @@ export function WithdrawalPanel({
 }) {
   const { t } = useWorkspaceLanguage();
   const [accounts, setAccounts] = useState<PayoutAccountData[]>([]),
-    [wallet, setWallet] = useState<WalletState | null>(null);
+    [wallet, setWallet] = useState<WithdrawalEligibility | null>(null);
   const [amount, setAmount] = useState(""),
     [accountId, setAccountId] = useState("");
   const [loading, setLoading] = useState(!demo),
@@ -163,7 +163,7 @@ export function WithdrawalPanel({
         signal: controller.signal,
         cache: "no-store",
       }),
-      fetch(`/api/${scope}/wallet`, {
+      fetch(`/api/${scope}/withdrawal-eligibility`, {
         signal: controller.signal,
         cache: "no-store",
       }),
@@ -213,6 +213,10 @@ export function WithdrawalPanel({
       (!intent && (loading || walletFailed))
     ) {
       setError("请等待账户加载完成后重试。");
+      return;
+    }
+    if (!intent && wallet?.blockReason) {
+      setError(payoutBlockMessages[wallet.blockReason]);
       return;
     }
     if (
@@ -350,6 +354,11 @@ export function WithdrawalPanel({
               {t("，后续收益将优先抵扣。")}
             </p>
           )}
+          {wallet?.blockReason && (
+            <p className="mt-2 text-[var(--agent-muted,var(--console-muted))]">
+              {t(payoutBlockMessages[wallet.blockReason])}
+            </p>
+          )}
         </div>
         <label className="block text-sm">
           {t("收款账户")}
@@ -481,7 +490,7 @@ export function WithdrawalPanel({
                 walletFailed ||
                 !accountId ||
                 !wallet ||
-                wallet.debtBalance !== "0.00"))
+                Boolean(wallet.blockReason)))
           }
           className={primary}
         >

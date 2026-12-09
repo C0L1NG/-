@@ -1,6 +1,25 @@
 <view class="page">
   <view class="locale-row"><button class="locale-toggle" bindtap="toggleLanguage">{{copy.languageButton}}</button></view>
-<view class="title">{{copy['收款与提现']}}</view><view class="card"><view class="muted">{{copy['可用 ¥']}}{{hidden ? '••••' : (wallet.balance || '—')}} {{copy['· 冻结 ¥']}}{{hidden ? '••••' : (wallet.frozenBalance || '—')}}</view><view wx:if="{{wallet && wallet.debtBalance !== '0.00'}}" class="gain spaced">{{copy['退款待追偿 ¥']}}{{hidden ? '••••' : (wallet.debtBalance || '—')}}</view><button class="secondary spaced" bindtap="bindWechat">{{copy['关联本人微信零钱']}}</button><picker disabled="{{recovering}}" range="{{accounts}}" range-key="label" bindchange="selectAccount"><view class="pill spaced">{{accountLabel || copy['选择已关联的收款账户 ▾']}}</view></picker><input class="input spaced mono" disabled="{{recovering}}" type="digit" value="{{amount}}" bindinput="onAmount" placeholder="{{copy['提现金额，最多两位小数']}}"/><button class="button spaced" loading="{{busy}}" disabled="{{busy || conflict || storageFailed || (!recovering && (!accountId || !wallet || wallet.debtBalance !== '0.00'))}}" bindtap="submit">{{recovering ? copy['核对上次申请结果'] : copy['提交提现申请']}}</button><view class="muted small spaced">{{copy['申请后冻结余额，审核付款后记录真实流水。渠道未付款前不视为到账。']}}</view></view><view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{storageFailed}}" class="secondary" bindtap="onShow">{{copy['重试']}}</button></view><view class="strong spaced">{{copy['提现记录']}}</view><view class="card activity" wx:for="{{items}}" wx:key="id"><view class="activity-main"><view class="mono gain">¥{{hidden ? '••••' : (item.amount)}}</view><view class="muted small">{{item.createdAt}}</view></view><view class="pill">{{status[item.status] || item.status}}</view></view><view class="tabs"><button class="secondary" disabled="{{loading || page === 1}}" bindtap="previous">{{copy['上一页']}}</button><button class="secondary" disabled="{{loading || page*20 >= total}}" bindtap="next">{{copy['下一页']}}</button></view>
+<view class="title">{{copy['收款与提现']}}</view><view class="card"><view class="muted">{{copy['可用 ¥']}}{{hidden ? '••••' : (wallet.balance || '—')}} {{copy['· 冻结 ¥']}}{{hidden ? '••••' : (wallet.frozenBalance || '—')}}</view><view wx:if="{{wallet && wallet.debtBalance !== '0.00'}}" class="gain spaced">{{copy['退款待追偿 ¥']}}{{hidden ? '••••' : (wallet.debtBalance || '—')}}</view><button class="secondary spaced" bindtap="bindWechat">{{copy['关联本人微信零钱']}}</button><view wx:if="{{wallet.blockReason}}" class="muted small spaced">{{copy[wallet.blockMessage]}}</view><picker disabled="{{recovering}}" range="{{accounts}}" range-key="label" bindchange="selectAccount"><view class="pill spaced">{{accountLabel || copy['选择已关联的收款账户 ▾']}}</view></picker><input class="input spaced mono" disabled="{{recovering}}" type="digit" value="{{amount}}" bindinput="onAmount" placeholder="{{copy['提现金额，最多两位小数']}}"/><button class="button spaced" loading="{{busy}}" disabled="{{busy || conflict || storageFailed || (!recovering && (!accountId || !wallet || wallet.blockReason))}}" bindtap="submit">{{recovering ? copy['核对上次申请结果'] : copy['提交提现申请']}}</button><view class="muted small spaced">{{copy['申请后冻结余额，审核付款后记录真实流水。渠道未付款前不视为到账。']}}</view></view><view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{storageFailed}}" class="secondary" bindtap="onShow">{{copy['重试']}}</button></view><view class="strong spaced">{{copy['提现记录']}}</view>
+<view class="card" wx:for="{{items}}" wx:key="id">
+  <view class="activity">
+    <view class="activity-main">
+      <view class="mono gain">¥{{hidden ? '••••' : item.amount}}</view>
+      <view class="muted small">{{item.createdAt}} UTC</view>
+    </view>
+    <view class="pill">{{status[item.status] || item.status}}</view>
+  </view>
+  <button class="secondary spaced" bindtap="toggleReceipt" data-id="{{item.id}}">
+    {{openReceipt === item.id ? copy['收起'] : copy['查看提现详情']}}
+  </button>
+  <view wx:if="{{openReceipt === item.id}}" class="spaced">
+    <view class="muted small">{{copy['申请编号']}}</view>
+    <text class="mono">{{item.id}}</text>
+    <view wx:if="{{item.rejectionReason}}" class="spaced">{{copy['驳回原因：']}} {{item.rejectionReason}}</view>
+    <view wx:if="{{item.payoutReference}}" class="spaced">{{copy['处理凭据：']}} {{item.payoutReference}}</view>
+  </view>
+</view>
+<view class="tabs"><button class="secondary" disabled="{{loading || page === 1}}" bindtap="previous">{{copy['上一页']}}</button><button class="secondary" disabled="{{loading || page*20 >= total}}" bindtap="next">{{copy['下一页']}}</button></view>
 <button wx:if="{{bankHistoryFailed}}" class="secondary spaced" bindtap="loadBankDecisions">{{copy['收款核验记录暂不可用，重试']}}</button>
 <view wx:if="{{rejectedAccounts.length}}" class="card">
   <view class="strong">{{copy['收款核验记录']}}</view>

@@ -16,12 +16,10 @@ export function AdminMetrics({
   overview,
   overviewLoading,
   period,
-  onManage,
 }: {
   overview: AdminOverview | null;
   overviewLoading: boolean;
   period: "all" | "month";
-  onManage: () => void;
 }) {
   const { t } = useWorkspaceLanguage();
   return (
@@ -43,13 +41,6 @@ export function AdminMetrics({
           {t("30% 固定分成 ·")}{" "}
           {period === "all" ? t("累计净收益") : t("本月净收益")}
         </p>
-        <button
-          className="console-revenue-action mt-6 flex min-h-9 items-center gap-2 text-sm font-medium"
-          onClick={() => onManage()}
-        >
-          {t("管理资金与提现")}
-          <ArrowUpRight size={16} />
-        </button>
       </article>
       <div className="grid grid-cols-1 sm:grid-cols-3">
         {[

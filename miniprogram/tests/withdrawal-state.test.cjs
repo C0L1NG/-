@@ -55,7 +55,7 @@ test("withdrawal paging ignores reversed responses and hidden-page results", asy
   function resolve(offset, id) {
     for (const item of pending.slice(offset, offset + 3))
       item.resolve(
-        item.path.includes("/wallet")
+        item.path.includes("/withdrawal-eligibility")
           ? { balance: id }
           : { items: [{ id, verified: true }], total: 45 },
       );
@@ -90,8 +90,10 @@ test("unknown withdrawal survives reload, locks its payload and looks up instead
       throw new Error("response lost");
     }
     if (path.includes("withdrawal-intents"))
-      return accepted.get(path.split("/").at(-1));
-    return path.includes("wallet")
+      return accepted.get(
+        new URL(path, "https://test.local").searchParams.get("key"),
+      );
+    return path.includes("withdrawal-eligibility")
       ? { balance: "100.00", debtBalance: "0.00" }
       : { items: [], total: 0 };
   };
@@ -120,7 +122,7 @@ test("a late result from another account cannot erase the current account draft"
       return new Promise((resolve) => {
         finish = resolve;
       });
-    if (path.includes("wallet"))
+    if (path.includes("withdrawal-eligibility"))
       return { balance: "100.00", debtBalance: "0.00" };
     return { items: [], total: 0 };
   }, storage);
@@ -154,7 +156,7 @@ test("cold start waits for authenticated identity before reading a saved intent"
   const page = mount(
     async (path) => {
       reads++;
-      return path.includes("wallet")
+      return path.includes("withdrawal-eligibility")
         ? { balance: "100.00" }
         : { items: [], total: 0 };
     },
@@ -205,7 +207,7 @@ test("matching recovery displays the rejected state and server reason", async ()
   const storage = new Map();
   const page = mount(
     async (path) =>
-      path.includes("/withdrawal-intents/")
+      path.includes("/withdrawal-intents?")
         ? {
             id: "original",
             amount: "10.00",

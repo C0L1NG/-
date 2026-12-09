@@ -102,8 +102,8 @@ export function AgentProfile() {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: "加入我的团队",
-          text: "通过我的专属邀请链接加入",
+          title: t("加入我的团队"),
+          text: t("通过我的专属邀请链接加入"),
           url: referral.referralUrl,
         });
         return;

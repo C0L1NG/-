@@ -14,8 +14,9 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { agentGet } from "@/lib/api";
-import { displayAmount, formatMoney } from "@/lib/money";
+import type { AgentWithdrawalEligibility } from "@/lib/api-contract.generated";
+import { agentGet, payoutBlockMessages } from "@/lib/api";
+import { displayAmount, formatMoney, sumMoney } from "@/lib/money";
 import { RefreshStatus } from "./live-refresh";
 import type { LedgerItem, LedgerPage } from "@/lib/types";
 import { useAgent } from "./agent-context";
@@ -42,6 +43,23 @@ export function AgentHome() {
   const [recentLoading, setRecentLoading] = useState(!demo);
   const [selected, setSelected] = useState<LedgerItem | null>(null);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [eligibility, setEligibility] =
+    useState<AgentWithdrawalEligibility | null>(null);
+  useEffect(() => {
+    if (demo) return;
+    const controller = new AbortController();
+    agentGet<AgentWithdrawalEligibility>(
+      "/api/agent/withdrawal-eligibility",
+      controller.signal,
+    )
+      .then((result) => {
+        if (!controller.signal.aborted) setEligibility(result);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setEligibility(null);
+      });
+    return () => controller.abort();
+  }, [demo, revision]);
   useEffect(() => {
     if (demo) {
       setRecent(demoData.ledger.slice(0, 2));
@@ -99,13 +117,13 @@ export function AgentHome() {
           </span>
         </Link>
         <Link href="/agent/profile/" className="partner-level">
-          {level}
+          {t(level)}
           <ChevronRight size={12} />
         </Link>
       </header>
-      <section aria-label={t("我的可提现佣金")} className="partner-balance">
+      <section aria-label={t("可用余额")} className="partner-balance">
         <div className="partner-balance-label">
-          <span>{t("可提现佣金")}</span>
+          <span>{t("可用余额")}</span>
           <button
             type="button"
             onClick={() => setHidden(!hidden)}
@@ -149,6 +167,73 @@ export function AgentHome() {
               : t("分享邀请")}
           </Link>
         </div>
+        <div className="account-estimate !mt-4">
+          <span>{t("今日净入账 · UTC")}</span>
+          <strong
+            className={
+              eligibility?.todayNetEarnings?.startsWith("-")
+                ? "text-[var(--negative)]"
+                : "text-[var(--positive)]"
+            }
+          >
+            {displayAmount(
+              demo
+                ? sumMoney(
+                    demoData.ledger
+                      .filter((item) =>
+                        item.settledAt.startsWith(
+                          demoData.overview.estimateDate ?? "",
+                        ),
+                      )
+                      .map((item) => item.commissionAmount),
+                  )
+                : eligibility?.todayNetEarnings,
+              hidden,
+            )}
+          </strong>
+        </div>
+        {eligibility?.blockReason && (
+          <p className="mt-2 text-xs text-[var(--agent-muted)]">
+            {t(payoutBlockMessages[eligibility.blockReason])}
+          </p>
+        )}
+      </section>
+      <section aria-label={t("最新分润")} className="partner-activity">
+        <div className="flex items-center justify-between pb-2">
+          <h2 className="text-[18px] font-semibold tracking-tight">
+            {t("交易")}
+          </h2>
+          <Link
+            href="/agent/ledger/"
+            className="activity-all flex min-h-11 items-center gap-1 text-sm text-[var(--agent-accent-text)]"
+          >
+            {t("全部明细")}
+            <ChevronRight size={14} />
+          </Link>
+        </div>
+        {recentError ? (
+          <p role="alert" className="py-6 text-sm text-[var(--agent-muted)]">
+            {t(recentError)}
+            <button onClick={refresh} className="ml-3 underline">
+              {t("重试")}
+            </button>
+          </p>
+        ) : recentLoading && !recent.length ? (
+          <Skeleton className="my-4 h-32 w-full" />
+        ) : recent.length ? (
+          recent.map((item) => (
+            <LedgerRow
+              key={item.id}
+              item={item}
+              hidden={hidden}
+              onClick={() => setSelected(item)}
+            />
+          ))
+        ) : (
+          <p className="py-8 text-center text-sm text-[var(--agent-muted)]">
+            {t("暂无分润入账")}
+          </p>
+        )}
       </section>
       <section aria-label={t("收益概览")} className="partner-account">
         <Link href="/agent/progress/" className="account-ribbon">
@@ -194,43 +279,6 @@ export function AgentHome() {
             ))}
           </div>
         </div>
-      </section>
-      <section aria-label={t("最新分润")} className="partner-activity">
-        <div className="flex items-center justify-between pb-2">
-          <h2 className="text-[18px] font-semibold tracking-tight">
-            {t("交易")}
-          </h2>
-          <Link
-            href="/agent/ledger/"
-            className="activity-all flex min-h-11 items-center gap-1 text-sm text-[var(--agent-accent-text)]"
-          >
-            {t("全部明细")}
-            <ChevronRight size={14} />
-          </Link>
-        </div>
-        {recentError ? (
-          <p role="alert" className="py-6 text-sm text-[var(--agent-muted)]">
-            {recentError}
-            <button onClick={refresh} className="ml-3 underline">
-              {t("重试")}
-            </button>
-          </p>
-        ) : recentLoading && !recent.length ? (
-          <Skeleton className="my-4 h-32 w-full" />
-        ) : recent.length ? (
-          recent.map((item) => (
-            <LedgerRow
-              key={item.id}
-              item={item}
-              hidden={hidden}
-              onClick={() => setSelected(item)}
-            />
-          ))
-        ) : (
-          <p className="py-8 text-center text-sm text-[var(--agent-muted)]">
-            {t("暂无分润入账")}
-          </p>
-        )}
       </section>
       <div className="mt-5">
         <RefreshStatus

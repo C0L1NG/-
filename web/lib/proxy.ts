@@ -14,12 +14,16 @@ type AgentResource =
   | "payout-accounts"
   | "payout-accounts/decisions"
   | "withdrawals"
+  | "withdrawal-intents"
+  | "withdrawal-eligibility"
   | `withdrawal-intents/${string}`
   | "wallet";
 type AdminResource =
   | "system-health"
   | "reconciliation-cases"
   | "operations-summary"
+  | "withdrawal-intents"
+  | "withdrawal-eligibility"
   | `withdrawal-intents/${string}`
   | "payment-events"
   | "overview"
@@ -32,6 +36,7 @@ type AdminResource =
   | "payout-accounts/pending"
   | "payout-accounts/decisions"
   | `withdrawals/${string}/payout-details`
+  | `withdrawals/${string}/payout-review-details`
   | "payout-accounts"
   | "withdrawals"
   | "wallet";

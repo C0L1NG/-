@@ -226,5 +226,12 @@ module.exports = {
   "无法清理本地申请记录，请重试核对。": "Could not clear the local request. Check the result again.",
   "无法保存提现申请，本次请求尚未发送。请释放存储空间后重试。": "The request was not sent. Free up storage and try again.",
   "草稿收款账户": "Draft payout account",
-  "实际收款账户": "Recorded payout account"
+  "实际收款账户": "Recorded payout account",
+  "今日净入账 · UTC": "Net posted today · UTC",
+  "可用余额": "Available balance",
+  "查看提现详情": "View withdrawal details",
+  "驳回原因：": "Reason for rejection",
+  "处理凭据：": "Transfer reference",
+  "账户存在退款待追偿，请先核对。": "A refund balance must be recovered before you can withdraw.",
+  "没有可用余额可以提现。": "There is no available balance to withdraw."
 };

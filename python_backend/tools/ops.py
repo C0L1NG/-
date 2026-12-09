@@ -21,6 +21,7 @@ from app.models import (
     User,
     UserRole,
     WebLoginTicket,
+    Withdrawal,
 )
 from app.security import hash_password
 
@@ -73,6 +74,16 @@ async def run(args):
                     )
                     if not user:
                         raise ValueError("Account not found")
+                    if args.active == "false" and user.role == UserRole.ADMIN:
+                        in_flight = await session.scalars(
+                            select(Withdrawal.id)
+                            .where(
+                                Withdrawal.claimed_by == user.id, Withdrawal.status == "processing"
+                            )
+                            .order_by(Withdrawal.id)
+                        )
+                        for case_id in in_flight:
+                            print(f"Processing withdrawal requires handoff: {case_id}")
                     user.is_active = args.active == "true"
                     user.token_version += 1
             print("Account status updated; existing sessions revoked")

@@ -5,6 +5,7 @@ const {
   normalizeAmount,
   matchesWithdrawal,
   isMissingWithdrawal,
+  withdrawalBlockMessages,
 } = require("../../services/withdrawal-recovery");
 localizedPage(
   {
@@ -17,6 +18,7 @@ localizedPage(
       bankMessage: "",
       canResubmitBank: false,
       items: [],
+      openReceipt: "",
       wallet: null,
       amount: "",
       accountId: "",
@@ -56,6 +58,7 @@ localizedPage(
               bankHistoryFailed: false,
               canResubmitBank: false,
               items: [],
+              openReceipt: "",
               wallet: null,
               recovering: false,
               recovered: null,
@@ -110,7 +113,7 @@ localizedPage(
       this.setData({ loading: true });
       return Promise.all([
         request("/api/agent/payout-accounts"),
-        request("/api/agent/wallet"),
+        request("/api/agent/withdrawal-eligibility"),
         request(`/api/agent/withdrawals?page=${page}&pageSize=20`),
       ])
         .then(([a, w, r]) => {
@@ -123,7 +126,15 @@ localizedPage(
             accounts,
             accountId: this.intent?.accountId || selected?.id || "",
             accountLabel: selected?.label || "",
-            wallet: w,
+            wallet: {
+              ...w,
+              blockMessage: withdrawalBlockMessages?.[w.blockReason],
+            },
+            openReceipt: r.items.some(
+              (item) => item.id === this.data.openReceipt,
+            )
+              ? this.data.openReceipt
+              : "",
             items: r.items,
             total: r.total,
             error: "",
@@ -195,6 +206,8 @@ localizedPage(
     submit() {
       if (this.data.busy || this.data.conflict || this.data.storageFailed)
         return;
+      if (!this.intent && this.data.wallet?.blockReason)
+        return this.setData({ error: this.data.wallet.blockMessage });
       if (!this.storageKey)
         return this.setData({ error: "请先完成微信登录，再申请提现。" });
       const storageKey = this.storageKey;
@@ -225,7 +238,7 @@ localizedPage(
       let confirmedMissing = false;
       const lookup = this.data.recovering
         ? request(
-            `/api/agent/withdrawal-intents/${encodeURIComponent(pending.idempotencyKey)}`,
+            `/api/agent/withdrawal-intents?key=${encodeURIComponent(pending.idempotencyKey)}`,
           ).catch((e) => {
             if (isMissingWithdrawal(e.statusCode, e.data?.code)) {
               confirmedMissing = true;
@@ -359,6 +372,10 @@ localizedPage(
             ...(denied ? { rejectedAccounts: [], canResubmitBank: false } : {}),
           });
         });
+    },
+    toggleReceipt(event) {
+      const { id } = event.currentTarget.dataset;
+      this.setData({ openReceipt: this.data.openReceipt === id ? "" : id });
     },
     previous() {
       if (this.data.page <= 1) return;

@@ -483,7 +483,6 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
                 overview={overview}
                 overviewLoading={overviewLoading}
                 period={period}
-                onManage={() => switchView("treasury")}
               />
             )}
             <details className="console-rules">

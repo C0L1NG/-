@@ -1,6 +1,9 @@
 const { localizedPage } = require("../../services/locale");
 const { syncPrivacy, togglePrivacy } = require("../../services/privacy");
 const { request } = require("../../services/api");
+const {
+  withdrawalBlockMessages,
+} = require("../../services/withdrawal-recovery");
 localizedPage(
   {
     data: {
@@ -45,7 +48,7 @@ localizedPage(
       return Promise.allSettled([
         request("/api/agent/overview"),
         request("/api/agent/activity?page=1&pageSize=2"),
-        request("/api/agent/wallet"),
+        request("/api/agent/withdrawal-eligibility"),
       ]).then(([account, activity, wallet]) => {
         if (sequence !== this._request || this._visible === false) return;
         const patch = { loading: false, activityError: "" },
@@ -68,7 +71,18 @@ localizedPage(
           patch.activityError = "流水暂时无法更新";
           errors.push(patch.activityError);
         }
-        patch.wallet = wallet.status === "fulfilled" ? wallet.value : null;
+        patch.wallet =
+          wallet.status === "fulfilled"
+            ? {
+                ...wallet.value,
+                blockMessage:
+                  withdrawalBlockMessages?.[wallet.value.blockReason],
+                todayNetDisplay: wallet.value.todayNetEarnings?.replace(
+                  /^(-?)/,
+                  (_, sign) => (sign ? "−¥" : "¥"),
+                ),
+              }
+            : null;
         if (this.authFailure)
           Object.assign(patch, {
             overview: null,

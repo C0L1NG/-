@@ -7,7 +7,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 12px 0 28px;
+  margin: 8px 0 20px;
 }
 .partner-identity {
   display: flex;
@@ -52,7 +52,7 @@
   white-space: nowrap;
 }
 .partner-balance {
-  padding: 0 0 24px;
+  padding: 0 0 10px;
   text-align: left;
 }
 .partner-balance-label {
@@ -198,7 +198,7 @@
   background: var(--agent-soft);
 }
 .partner-activity {
-  padding-top: 30px;
+  padding: 12px 0 22px;
 }
 .partner-activity h2 {
   font-size: 24px;

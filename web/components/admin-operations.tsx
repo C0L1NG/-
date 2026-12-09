@@ -92,7 +92,17 @@ export function AdminOperations({
       className={compact ? "console-queue space-y-3" : "space-y-3"}
     >
       <div className="queue-heading flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-bold">{t("资金待办")}</h2>
+        <h2 className="text-base font-bold">
+          {t("资金待办")}
+          {data && (
+            <span className="ml-2 text-sm font-mono text-[var(--console-muted)]">
+              {entries.reduce(
+                (total, item) => total + (item.count ?? 0),
+                data.pendingPaymentEvents,
+              )}
+            </span>
+          )}
+        </h2>
         <RefreshStatus demo={demo} busy={loading} at={at} onRefresh={refresh} />
       </div>
       {error ? (
@@ -107,11 +117,6 @@ export function AdminOperations({
           <span className="queue-health-dot" />
           <strong>{t("当前没有待处理事项")}</strong>
           <p>{t("提现、收款账户与支付通知均已处理。")}</p>
-          <button
-            onClick={() => onSelect({ tab: "review", nonce: Date.now() })}
-          >
-            {t("查看处理记录 ↗")}
-          </button>
         </div>
       ) : (
         <div className="queue-list grid grid-cols-2 gap-3 lg:grid-cols-4">

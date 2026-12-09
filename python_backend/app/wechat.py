@@ -49,8 +49,10 @@ class WechatClient:
             raise APIError(502, "WECHAT_LOGIN_UNAVAILABLE")
         return WechatSession(body["openid"], body.get("unionid"))
 
-    async def _access_token(self) -> str:
+    async def _access_token(self, *, failed_token: str | None = None) -> str:
         async with self._lock:
+            if self._token and self._token[0] == failed_token:
+                self._token = None
             if self._token and self._token[1] > time.monotonic() + 60:
                 return self._token[0]
             response = await self.http.get(
@@ -70,15 +72,29 @@ class WechatClient:
             return self._token[0]
 
     async def get_unlimited_code(self, scene: str, page: str) -> tuple[bytes, str]:
-        response = await self.http.post(
-            "https://api.weixin.qq.com/wxa/getwxacodeunlimit",
-            params={"access_token": await self._access_token()},
-            json={"scene": scene, "page": page, "width": 430, "check_path": True},
-        )
-        content_type = response.headers.get("content-type", "application/octet-stream")
-        if not response.is_success or "json" in content_type:
-            raise APIError(502, "WECHAT_CODE_UNAVAILABLE", "WeChat code generation failed")
-        return response.content, content_type
+        token = await self._access_token()
+        for attempt in range(2):
+            response = await self.http.post(
+                "https://api.weixin.qq.com/wxa/getwxacodeunlimit",
+                params={"access_token": token},
+                json={"scene": scene, "page": page, "width": 430, "check_path": True},
+            )
+            content_type = response.headers.get("content-type", "").split(";", 1)[0]
+            if response.is_success and content_type in {"image/png", "image/jpeg"}:
+                return response.content, content_type
+            try:
+                body = response.json()
+            except ValueError:
+                break
+            if not isinstance(body, dict) or body.get("errcode") not in (40001, 40014, 42001):
+                break
+            if attempt == 0:
+                token = await self._access_token(failed_token=token)
+            else:
+                async with self._lock:
+                    if self._token and self._token[0] == token:
+                        self._token = None
+        raise APIError(502, "WECHAT_CODE_UNAVAILABLE", "WeChat code generation failed")
 
 
 def new_referral_code() -> str:

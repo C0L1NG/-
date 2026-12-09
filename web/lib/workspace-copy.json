@@ -441,5 +441,15 @@
   "订单成交额": "Order value",
   "生效日期": "Applied dates",
   "另一个页面正在核对提现，请稍后重新读取账户。": "Another tab is checking a withdrawal. Refresh the account shortly.",
-  "当前浏览器不支持安全协调提现，请通过新版浏览器或微信小程序操作。": "Use a current browser or the WeChat Mini Program to submit a withdrawal."
+  "当前浏览器不支持安全协调提现，请通过新版浏览器或微信小程序操作。": "Use a current browser or the WeChat Mini Program to submit a withdrawal.",
+  "提现回单": "Withdrawal receipt",
+  "接手处理": "Take over",
+  "交接": "Handoff",
+  "确认交接": "Confirm handoff",
+  "渠道核查记录或查询编号": "Provider inquiry or reference",
+  "交接原因与渠道核查情况": "Reason for handoff and provider status",
+  "提现状态已更新，请核对最新记录。": "This withdrawal changed. Review the latest record.",
+  "此笔提现的经办状态已变更。": "The withdrawal assignment changed.",
+  "冻结余额与账目不一致，请先对账。": "The held balance differs from the ledger. Reconcile the account first.",
+  "没有可用余额可以提现。": "There is no available balance to withdraw."
 }

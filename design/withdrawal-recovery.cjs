@@ -19,4 +19,15 @@ function isMissingWithdrawal(status, code) {
   return status === 404 && code === "WITHDRAWAL_INTENT_NOT_FOUND";
 }
 
-module.exports = { normalizeAmount, matchesWithdrawal, isMissingWithdrawal };
+const withdrawalBlockMessages = {
+  REFUND_REVIEW_REQUIRED: "有退款正在核对，请等待核对完成后继续操作。",
+  REFUND_DEBT_BLOCKS_PAYOUT: "账户存在退款待追偿，请先核对。",
+  INSUFFICIENT_BALANCE: "没有可用余额可以提现。",
+};
+
+module.exports = {
+  normalizeAmount,
+  matchesWithdrawal,
+  isMissingWithdrawal,
+  withdrawalBlockMessages,
+};

@@ -512,6 +512,9 @@ class WithdrawalAction(Base):
     actor_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
+    previous_claimant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
+    )
     action: Mapped[str] = mapped_column(String(20), nullable=False)
     from_status: Mapped[str] = mapped_column(String(20), nullable=False)
     to_status: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -524,7 +527,8 @@ class WithdrawalAction(Base):
             "withdrawal_actions_withdrawal_id_version_key", "withdrawal_id", "version", unique=True
         ),
         CheckConstraint(
-            "action IN ('start','confirm','reject')", name="withdrawal_actions_action_check"
+            "action IN ('start','confirm','reject','takeover')",
+            name="withdrawal_actions_action_check",
         ),
         CheckConstraint("version > 0", name="withdrawal_actions_version_check"),
     )

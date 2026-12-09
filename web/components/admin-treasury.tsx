@@ -1,14 +1,14 @@
 "use client";
 import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { useEffect, useState } from "react";
-import { apiPost } from "@/lib/api";
+import { AgentApiError, apiPost, payoutBlockMessages } from "@/lib/api";
 import { adminGet } from "@/lib/admin-api";
 import { SystemHealthPanel } from "./system-health";
 import { PaymentRecovery } from "./payment-recovery";
 import { PayoutVerification } from "./payout-verification";
 import { Sheet } from "./agent-ui";
 import type {
-  PayoutDetails,
+  PayoutReviewDetails,
   WithdrawalData,
 } from "@/lib/api-contract.generated";
 import { WithdrawalPanel, PayoutBinding } from "./withdrawal-panel";
@@ -28,10 +28,22 @@ export function AdminTreasury({
   onComplete?: () => void;
 }) {
   const { t } = useWorkspaceLanguage();
-  const [details, setDetails] = useState<PayoutDetails | null>(null);
+  const [details, setDetails] = useState<PayoutReviewDetails | null>(null);
+  const [detailError, setDetailError] = useState("");
   const [copied, setCopied] = useState(false);
   const [selected, setSelected] = useState<WithdrawalData | null>(null);
-  const [action, setAction] = useState<"start" | "confirm" | "reject">("start");
+  const [action, setAction] = useState<
+    "start" | "confirm" | "reject" | "takeover"
+  >("start");
+  const isInFlight =
+    details?.status === "pending" || details?.status === "processing";
+  const actions = details?.canTakeOver
+    ? (["takeover"] as const)
+    : !details?.canReview
+      ? []
+      : details.status === "pending"
+        ? (["start", "reject"] as const)
+        : (["confirm", "reject"] as const);
   const [reference, setReference] = useState(""),
     [reason, setReason] = useState(""),
     [failure, setFailure] = useState("");
@@ -145,19 +157,25 @@ export function AdminTreasury({
     setCopied(false);
     setDetails(null);
     setSelected(item);
-    setAction(
-      nextAction ?? (item.status === "processing" ? "confirm" : "start"),
-    );
+    setDetailError("");
     setReference("");
     setReason("");
     setFailure("");
     setBusy(item.id);
     setError("");
     try {
-      setDetails(
-        await adminGet<PayoutDetails>(
-          `/api/admin/withdrawals/${item.id}/payout-details`,
-        ),
+      const latest = await adminGet<PayoutReviewDetails>(
+        `/api/admin/withdrawals/${item.id}/payout-review-details`,
+      );
+      setDetails(latest);
+      setAction(
+        latest.canTakeOver
+          ? "takeover"
+          : nextAction === "reject"
+            ? "reject"
+            : latest.status === "processing"
+              ? "confirm"
+              : "start",
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "无法读取付款账户");
@@ -167,33 +185,49 @@ export function AdminTreasury({
   }
   async function review() {
     const item = selected;
-    if (!item || !details) return;
+    if (!item || !details || !actions.some((value) => value === action) || busy)
+      return;
+    if (action === "start" && details.payoutBlocked) return;
     setBusy(item.id);
-    setError("");
+    setDetailError("");
     try {
-      await apiPost(`/api/admin/withdrawals/${item.id}/review`, {
-        action,
-        expectedVersion: details.version,
-        ...(action === "confirm" ? { transferReference: reference } : {}),
-        ...(action === "reject"
-          ? {
-              rejectionReason: reason,
-              ...(item.status === "processing"
-                ? { failureReference: failure }
-                : {}),
-            }
-          : {}),
-      });
+      if (action === "takeover") {
+        await apiPost(`/api/admin/withdrawals/${item.id}/takeover`, {
+          expectedVersion: details.version,
+          channelCheck: reference,
+          reason,
+        });
+        await viewDetails(item);
+      } else {
+        await apiPost(`/api/admin/withdrawals/${item.id}/review`, {
+          action,
+          expectedVersion: details.version,
+          ...(action === "confirm" ? { transferReference: reference } : {}),
+          ...(action === "reject"
+            ? {
+                rejectionReason: reason,
+                ...(details.status === "processing"
+                  ? { failureReference: failure }
+                  : {}),
+              }
+            : {}),
+        });
+        setDetails(null);
+        setSelected(null);
+      }
       setRevision((x) => x + 1);
-      setDetails(null);
-      setSelected(null);
       onComplete?.();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "审核失败");
+      if (e instanceof AgentApiError && e.status === 409) {
+        await viewDetails(item);
+        setRevision((x) => x + 1);
+      }
+      setDetailError(e instanceof Error ? e.message : "审核失败");
     } finally {
       setBusy("");
     }
   }
+
   return (
     <section
       id="funds"
@@ -419,10 +453,21 @@ export function AdminTreasury({
         </>
       )}
       {details && (
-        <Sheet title={t("核对付款账户")} onClose={() => setDetails(null)}>
+        <Sheet
+          title={t(isInFlight ? "核对付款账户" : "提现回单")}
+          onClose={() => {
+            if (!busy) setDetails(null);
+          }}
+        >
           <div className="space-y-4 text-[var(--console-text)]">
             <p className="font-mono text-2xl text-[var(--positive)]">
               {displayAmount(details.amount)}
+              <span className="ml-3 align-middle font-sans text-sm text-[var(--console-muted)]">
+                {t(
+                  labels[details.status as keyof typeof labels] ??
+                    details.status,
+                )}
+              </span>
             </p>
             <div className="space-y-2 rounded-lg bg-[var(--console-raised)] p-4 text-sm">
               <p className="font-semibold">{details.ownerName}</p>
@@ -438,135 +483,157 @@ export function AdminTreasury({
                   : t("尚未领取")}
               </p>
             </div>
-            <p className="rounded-lg bg-[var(--console-raised)] p-4 text-sm">
-              {t("冻结")} {displayAmount(details.frozenBalance)}{" "}
-              {t("· 退款待追回")} {displayAmount(details.debtBalance)}
-              {details.payoutBlocked && (
-                <span className="mt-2 block text-[var(--positive)]">
-                  {t(
-                    "存在钱包风险，禁止发起新付款。处理中必须先核查渠道结果。",
-                  )}
-                </span>
+            {isInFlight && (
+              <p className="rounded-lg bg-[var(--console-raised)] p-4 text-sm">
+                {t("冻结")} {displayAmount(details.frozenBalance)}{" "}
+                {t("· 退款待追回")} {displayAmount(details.debtBalance)}
+                {details.payoutBlocked && (
+                  <span className="mt-2 block text-[var(--positive)]">
+                    {t(
+                      details.payoutBlockReason
+                        ? payoutBlockMessages[details.payoutBlockReason]
+                        : "存在钱包风险，禁止发起新付款。处理中必须先核查渠道结果。",
+                    )}
+                  </span>
+                )}
+              </p>
+            )}
+            {isInFlight &&
+              details.canReview &&
+              details.status === "processing" &&
+              !details.payoutBlocked && (
+                <button
+                  className="rounded-full bg-[var(--console-raised)] px-4 py-2 text-sm"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(
+                        details.accountReference,
+                      );
+                      setCopied(true);
+                    } catch {
+                      setDetailError("无法复制，请允许剪贴板权限后重试");
+                    }
+                  }}
+                >
+                  {copied ? t("已复制付款账户") : t("复制完整付款账户")}
+                </button>
               )}
-            </p>
-            <button
-              className="rounded-full bg-[var(--console-raised)] px-4 py-2 text-sm"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(details.accountReference);
-                  setCopied(true);
-                } catch {
-                  setError(t("无法复制，请允许剪贴板权限后重试"));
-                }
-              }}
-            >
-              {copied ? t("已复制付款账户") : t("复制完整付款账户")}
-            </button>
             <p className="text-sm leading-6 text-[var(--console-muted)]">
               {t("提现单：")}
               {details.withdrawalId}
-              <br />
-              {t(
-                "在付款渠道核对账户并使用提现单号作为幂等业务单号。只有渠道明确成功才能确认入账；状态未知时保持处理中，先查询渠道结果。",
+              {isInFlight && (
+                <>
+                  <br />
+                  {t(
+                    "在付款渠道核对账户并使用提现单号作为幂等业务单号。只有渠道明确成功才能确认入账；状态未知时保持处理中，先查询渠道结果。",
+                  )}
+                </>
               )}
             </p>
-            {selected &&
-              ["pending", "processing"].includes(selected.status) && (
-                <form
-                  className="space-y-3"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void review();
-                  }}
-                >
-                  <div className="flex gap-2">
-                    {(selected.status === "pending"
-                      ? (["start", "reject"] as const)
-                      : (["confirm", "reject"] as const)
-                    ).map((value) => (
-                      <button
-                        type="button"
-                        key={value}
-                        onClick={() => setAction(value)}
-                        className={
-                          "rounded-full px-4 py-2 text-sm " +
-                          (action === value
-                            ? "bg-[var(--action-bg)] text-[var(--action-text)]"
-                            : "bg-[var(--console-raised)]")
-                        }
-                      >
-                        {value === "start"
-                          ? t("领取付款")
-                          : value === "confirm"
-                            ? t("确认成功")
+            {isInFlight && !actions.length && (
+              <p className="text-sm text-[var(--console-muted)]">
+                {t("该提现由其他管理员处理，请联系当前处理人核查。")}
+              </p>
+            )}
+            {detailError && (
+              <p role="alert" className="text-sm text-[var(--negative)]">
+                {t(detailError)}
+              </p>
+            )}
+            {actions.length > 0 && (
+              <form
+                className="space-y-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void review();
+                }}
+              >
+                <div className="flex gap-2">
+                  {actions.map((value) => (
+                    <button
+                      type="button"
+                      key={value}
+                      onClick={() => setAction(value)}
+                      className={
+                        "rounded-full px-4 py-2 text-sm " +
+                        (action === value
+                          ? "bg-[var(--action-bg)] text-[var(--action-text)]"
+                          : "bg-[var(--console-raised)]")
+                      }
+                    >
+                      {value === "start"
+                        ? t("领取付款")
+                        : value === "confirm"
+                          ? t("确认成功")
+                          : value === "takeover"
+                            ? t("接手处理")
                             : t("驳回 / 确认失败")}
-                      </button>
-                    ))}
-                  </div>
-                  {action === "confirm" && (
-                    <label className="block text-sm">
-                      {t("渠道成功流水号")}
-                      <input
-                        required
-                        minLength={8}
-                        maxLength={128}
-                        value={reference}
-                        onChange={(e) => setReference(e.target.value)}
-                        className="mt-2 w-full rounded-xl bg-[var(--console-raised)] p-3"
-                      />
-                    </label>
-                  )}
-                  {action === "reject" && (
-                    <label className="block text-sm">
-                      {t("驳回原因")}
-                      <textarea
-                        required
-                        maxLength={256}
-                        value={reason}
-                        onChange={(e) => setReason(e.target.value)}
-                        className="mt-2 w-full rounded-xl bg-[var(--console-raised)] p-3"
-                      />
-                    </label>
-                  )}
-                  {action === "reject" && selected.status === "processing" && (
-                    <label className="block text-sm">
-                      {t("已核对的渠道失败凭据")}
-                      <input
-                        required
-                        minLength={8}
-                        maxLength={128}
-                        value={failure}
-                        onChange={(e) => setFailure(e.target.value)}
-                        className="mt-2 w-full rounded-xl bg-[var(--console-raised)] p-3"
-                      />
-                    </label>
-                  )}
-                  {!details.canReview && (
-                    <p className="text-sm text-[var(--positive)]">
-                      {t("该提现由其他管理员处理，请联系当前处理人核查。")}
-                    </p>
-                  )}
-                  {error && (
-                    <p role="alert" className="text-sm text-[var(--negative)]">
-                      {t(error)}
-                    </p>
-                  )}
-                  <button
-                    disabled={
-                      Boolean(busy) ||
-                      !details.canReview ||
-                      (action === "start" && details.payoutBlocked)
-                    }
-                    className="w-full rounded-full bg-[var(--action-bg)] px-5 py-3 font-bold text-[var(--action-text)] disabled:opacity-40"
-                  >
-                    {busy
-                      ? t("正在保存…")
-                      : action === "start"
-                        ? t("领取并进入付款处理")
+                    </button>
+                  ))}
+                </div>
+                {(action === "confirm" || action === "takeover") && (
+                  <label className="block text-sm">
+                    {t(
+                      action === "takeover"
+                        ? "渠道核查记录或查询编号"
+                        : "渠道成功流水号",
+                    )}
+                    <input
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      value={reference}
+                      onChange={(e) => setReference(e.target.value)}
+                      className="mt-2 w-full rounded-xl bg-[var(--console-raised)] p-3"
+                    />
+                  </label>
+                )}
+                {(action === "reject" || action === "takeover") && (
+                  <label className="block text-sm">
+                    {t(
+                      action === "takeover"
+                        ? "交接原因与渠道核查情况"
+                        : "驳回原因",
+                    )}
+                    <textarea
+                      required
+                      maxLength={256}
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                      className="mt-2 w-full rounded-xl bg-[var(--console-raised)] p-3"
+                    />
+                  </label>
+                )}
+                {action === "reject" && details.status === "processing" && (
+                  <label className="block text-sm">
+                    {t("已核对的渠道失败凭据")}
+                    <input
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      value={failure}
+                      onChange={(e) => setFailure(e.target.value)}
+                      className="mt-2 w-full rounded-xl bg-[var(--console-raised)] p-3"
+                    />
+                  </label>
+                )}
+                <button
+                  disabled={
+                    Boolean(busy) ||
+                    (action === "start" && details.payoutBlocked)
+                  }
+                  className="w-full rounded-full bg-[var(--action-bg)] px-5 py-3 font-bold text-[var(--action-text)] disabled:opacity-40"
+                >
+                  {busy
+                    ? t("正在保存…")
+                    : action === "start"
+                      ? t("领取并进入付款处理")
+                      : action === "takeover"
+                        ? t("确认交接")
                         : t("保存已核对结果")}
-                  </button>
-                </form>
-              )}
+                </button>
+              </form>
+            )}
             <div className="space-y-2 text-xs text-[var(--console-muted)]">
               {details.history.map((entry) => (
                 <p key={entry.version}>
@@ -575,7 +642,10 @@ export function AdminTreasury({
                     ? t("领取")
                     : entry.action === "confirm"
                       ? t("确认成功")
-                      : t("驳回")}
+                      : entry.action === "takeover"
+                        ? t("交接")
+                        : t("驳回")}
+                  {entry.reference ? ` · ${entry.reference}` : ""}
                   {entry.reason ? ` · ${entry.reason}` : ""}
                 </p>
               ))}

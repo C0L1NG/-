@@ -78,6 +78,7 @@ async def run(browser_name, output):
                 "intents": {},
                 "activity_pages": [],
                 "withdrawal_reads": 0,
+                "review_status": "processing",
             }
             records = [
                 {
@@ -182,7 +183,7 @@ async def run(browser_name, output):
                         ]
                     }
                 elif path.startswith("/api/admin/withdrawals/") and path.endswith(
-                    "/payout-details"
+                    "/payout-review-details"
                 ):
                     value = {
                         "ownerName": "验收收款人",
@@ -195,7 +196,12 @@ async def run(browser_name, output):
                         "history": [],
                         "version": 1,
                         "withdrawalId": account_id,
+                        "status": state["review_status"],
+                        "canReview": state["review_status"] == "processing",
+                        "canTakeOver": state["review_status"] == "handoff",
                     }
+                elif path.endswith("/withdrawal-eligibility"):
+                    value = {**wallet, "blockReason": None, "todayNetEarnings": "23.45"}
                 elif path.endswith("/wallet"):
                     value = wallet
                 elif path == "/api/admin/withdrawals" and request.method == "POST":
@@ -225,8 +231,8 @@ async def run(browser_name, output):
                         "page": 1,
                         "pageSize": 20,
                     }
-                elif path.startswith("/api/admin/withdrawal-intents/"):
-                    value = state["intents"].get(path.rsplit("/", 1)[-1])
+                elif path == "/api/admin/withdrawal-intents":
+                    value = state["intents"].get(params.get("key", [""])[0])
                     if not value:
                         value, status = {"code": "WITHDRAWAL_INTENT_NOT_FOUND"}, 404
                 elif path == "/api/admin/system-health":
@@ -248,7 +254,9 @@ async def run(browser_name, output):
                 await route.fulfill(
                     status=status,
                     json=value,
-                    headers={"X-Account-ID": state["owner"]} if path.endswith("/wallet") else {},
+                    headers={"X-Account-ID": state["owner"]}
+                    if path.endswith(("/wallet", "/withdrawal-eligibility"))
+                    else {},
                 )
 
             results = {}
@@ -336,6 +344,20 @@ async def run(browser_name, output):
                         return (Math.max(foreground, surface) + 0.05) / (Math.min(foreground, surface) + 0.05);
                     }""")
                     assert ratio >= 4.5, (width, ratio)
+                    await expect(payout.get_by_label("渠道成功流水号")).to_be_visible()
+                    await payout.get_by_role("button", name="驳回 / 确认失败").click()
+                    await expect(payout.get_by_label("已核对的渠道失败凭据")).to_be_visible()
+                results["stale_list_uses_current_payout_state"] = True
+                state["review_status"] = "paid"
+                await page.reload()
+                await page.get_by_role("button", name="查看付款账户", exact=True).click()
+                receipt = page.get_by_role("dialog", name="提现回单")
+                await expect(receipt.get_by_text("已付款", exact=True)).to_be_visible()
+                await expect(receipt.get_by_role("button", name="复制完整付款账户")).to_have_count(
+                    0
+                )
+                await expect(receipt.locator("form")).to_have_count(0)
+                results["paid_details_are_read_only"] = True
                 state["withdrawals"] = []
                 results["payout_owner_contrast_across_desktop_and_mobile"] = True
 
@@ -480,16 +502,21 @@ async def run(browser_name, output):
                 await page.get_by_text("平台可用余额", exact=False).first.wait_for()
                 await page.screenshot(path=str(output / "admin-1440.png"), full_page=True)
                 for width in (375, 430):
-                    await page.set_viewport_size({"width": width, "height": 900})
+                    await page.set_viewport_size({"width": width, "height": 667})
                     await page.goto(base + "/agent/")
                     await expect(
                         page.get_by_role("button", name="申请提现", exact=True)
                     ).to_be_visible()
+                    await expect(page.get_by_text("今日净入账 · UTC")).to_be_visible()
+                    await expect(page.locator(".partner-ledger-row").first).to_be_in_viewport(
+                        ratio=0.8
+                    )
                     await page.evaluate("document.fonts.ready")
                     assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     await page.screenshot(path=str(output / f"agent-{width}.png"), full_page=True)
                 await page.get_by_role("button", name="English", exact=True).click()
                 await expect(page.locator("html")).to_have_attribute("lang", "en")
+                await expect(page.locator(".partner-level")).to_contain_text("Level 1 partner")
                 agent_nav = page.get_by_role("navigation", name="Partner navigation")
                 await expect(agent_nav.get_by_role("link")).to_have_count(4)
                 await agent_nav.get_by_role("link", name="Activity", exact=True).click()

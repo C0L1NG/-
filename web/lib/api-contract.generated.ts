@@ -291,6 +291,23 @@ export type WalletState = {
   totalEarned: string;
 };
 
+export type WithdrawalEligibility = {
+  balance: string;
+  frozenBalance: string;
+  debtBalance: string;
+  totalEarned: string;
+  blockReason: "REFUND_REVIEW_REQUIRED" | "REFUND_DEBT_BLOCKS_PAYOUT" | "INSUFFICIENT_BALANCE" | null;
+};
+
+export type AgentWithdrawalEligibility = {
+  balance: string;
+  frozenBalance: string;
+  debtBalance: string;
+  totalEarned: string;
+  blockReason: "REFUND_REVIEW_REQUIRED" | "REFUND_DEBT_BLOCKS_PAYOUT" | "INSUFFICIENT_BALANCE" | null;
+  todayNetEarnings: string;
+};
+
 export type OperationsSummary = {
   pendingWithdrawals: number;
   processingWithdrawals: number;
@@ -390,6 +407,40 @@ export type PayoutDetails = {
   frozenBalance: string;
   payoutBlocked: boolean;
   history: WithdrawalActionData[];
+};
+
+export type WithdrawalReviewAction = {
+  actorId: string;
+  actorName: string;
+  action: string;
+  fromStatus: string;
+  toStatus: string;
+  version: number;
+  reference: string | null;
+  reason: string | null;
+  createdAt: string;
+  previousClaimantId?: string | null;
+};
+
+export type PayoutReviewDetails = {
+  withdrawalId: string;
+  amount: string;
+  provider: "wechat" | "bank";
+  accountReference: string;
+  accountLabel: string;
+  verified: boolean;
+  status: string;
+  ownerName: string;
+  claimedBy: string | null;
+  claimantName: string | null;
+  canReview: boolean;
+  version: number;
+  debtBalance: string;
+  frozenBalance: string;
+  payoutBlocked: boolean;
+  history: WithdrawalReviewAction[];
+  canTakeOver: boolean;
+  payoutBlockReason?: "REFUND_REVIEW_REQUIRED" | "REFUND_DEBT_BLOCKS_PAYOUT" | "ACCOUNT_RECONCILIATION_REQUIRED" | null;
 };
 
 export type SessionLogin = {

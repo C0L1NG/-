@@ -4,7 +4,7 @@ from decimal import Decimal
 from sqlalchemy import func, or_, select, text
 
 from .errors import APIError
-from .models import Order, PayoutAccount, Withdrawal, WithdrawalAction
+from .models import Order, PayoutAccount, User, UserRole, Withdrawal, WithdrawalAction
 from .security import verify_write_identity
 from .wallets import lock_account, move_account
 
@@ -183,3 +183,63 @@ async def review_withdrawal(
             )
             await session.flush()
             return item
+
+
+async def take_over_withdrawal(
+    withdrawal_id, identity, expected_version, channel_check, reason, session_factory
+):
+    """Transfer responsibility without changing any balance or payment status."""
+    async with session_factory() as session, session.begin():
+        before = await session.get(Withdrawal, withdrawal_id)
+        if before is None:
+            raise APIError(404, "WITHDRAWAL_NOT_FOUND")
+        prior_id = before.claimed_by
+        await verify_write_identity(session, identity, (prior_id,) if prior_id else ())
+        item = await session.scalar(
+            select(Withdrawal)
+            .where(Withdrawal.id == withdrawal_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if item.status == "processing" and item.claimed_by == identity.user_id:
+            last = await session.scalar(
+                select(WithdrawalAction).where(
+                    WithdrawalAction.withdrawal_id == item.id,
+                    WithdrawalAction.version == item.version,
+                )
+            )
+            if (
+                last
+                and last.action == "takeover"
+                and item.version == expected_version + 1
+                and (last.reference, last.reason) == (channel_check, reason)
+            ):
+                return item
+        if item.version != expected_version or item.claimed_by != prior_id:
+            raise APIError(409, "WITHDRAWAL_VERSION_CONFLICT")
+        claimant = await session.get(User, prior_id, populate_existing=True) if prior_id else None
+        if (
+            item.status != "processing"
+            or claimant is None
+            or (claimant.is_active and claimant.role == UserRole.ADMIN)
+        ):
+            raise APIError(409, "WITHDRAWAL_TAKEOVER_UNAVAILABLE")
+        item.claimed_by = identity.user_id
+        item.reviewed_by = identity.user_id
+        item.version += 1
+        item.updated_at = func.now()
+        session.add(
+            WithdrawalAction(
+                withdrawal_id=item.id,
+                actor_id=identity.user_id,
+                previous_claimant_id=prior_id,
+                action="takeover",
+                from_status="processing",
+                to_status="processing",
+                version=item.version,
+                reference=channel_check,
+                reason=reason,
+            )
+        )
+        await session.flush()
+        return item

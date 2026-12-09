@@ -7,7 +7,7 @@ from alembic import command
 from alembic.config import Config
 
 BASELINE = "20261029_baseline"
-HEAD = "20261202_payout_decision_time"
+HEAD = "20261209_withdrawal_handoff"
 
 
 def configuration():

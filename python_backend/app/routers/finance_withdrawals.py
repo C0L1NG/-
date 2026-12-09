@@ -2,7 +2,7 @@ import uuid
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
@@ -10,17 +10,24 @@ from ..commission import money
 from ..db import get_session
 from ..errors import APIError
 from ..models import (
+    CommissionRole,
     PayoutAccount,
     PlatformWallet,
     User,
+    UserRole,
     Wallet,
     Withdrawal,
     WithdrawalAction,
 )
+from ..periods import period_range
 from ..presentation import iso_utc
+from ..queries.agent_metrics import income_totals
 from ..schemas import (
+    AgentWithdrawalEligibility,
     PayoutDetails,
+    PayoutReviewDetails,
     WithdrawalData,
+    WithdrawalEligibility,
     WithdrawalIntentData,
     WithdrawalPage,
 )
@@ -31,7 +38,12 @@ from ..security import (
     current_agent_id,
     current_agent_identity,
 )
-from ..withdrawals import has_pending_refund, request_withdrawal, review_withdrawal
+from ..withdrawals import (
+    has_pending_refund,
+    request_withdrawal,
+    review_withdrawal,
+    take_over_withdrawal,
+)
 
 router = APIRouter(tags=["financial lifecycle"])
 
@@ -134,6 +146,24 @@ async def lookup_withdrawal_intent(owner, scope, key, session):
     return {**withdrawal_json(item), "accountId": str(item.account_id)}
 
 
+@router.get("/api/agent/withdrawal-intents", response_model=WithdrawalIntentData)
+async def agent_withdrawal_by_key(
+    key: str = Query(min_length=8, max_length=80),
+    owner: uuid.UUID = Depends(current_agent_id),
+    session=Depends(get_session),
+):
+    return await lookup_withdrawal_intent(owner, "agent", key, session)
+
+
+@router.get("/api/admin/withdrawal-intents", response_model=WithdrawalIntentData)
+async def admin_withdrawal_by_key(
+    key: str = Query(min_length=8, max_length=80),
+    owner: uuid.UUID = Depends(current_admin_id),
+    session=Depends(get_session),
+):
+    return await lookup_withdrawal_intent(owner, "platform", key, session)
+
+
 @router.get("/api/agent/withdrawal-intents/{key}", response_model=WithdrawalIntentData)
 async def agent_withdrawal_intent(
     key: str, owner: uuid.UUID = Depends(current_agent_id), session=Depends(get_session)
@@ -207,9 +237,88 @@ async def withdrawal_review(
     )
 
 
-@router.get("/api/admin/withdrawals/{withdrawal_id}/payout-details", response_model=PayoutDetails)
+class TakeoverBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    expectedVersion: int = Field(ge=0)
+    channelCheck: str = Field(min_length=8, max_length=128)
+    reason: str = Field(min_length=1, max_length=256)
+
+
+@router.post("/api/admin/withdrawals/{withdrawal_id}/takeover", response_model=WithdrawalData)
+async def withdrawal_takeover(
+    withdrawal_id: uuid.UUID,
+    body: TakeoverBody,
+    request: Request,
+    admin: Identity = Depends(current_admin_identity),
+):
+    return withdrawal_json(
+        await take_over_withdrawal(
+            withdrawal_id,
+            admin,
+            body.expectedVersion,
+            body.channelCheck,
+            body.reason,
+            request.app.state.session_factory,
+        )
+    )
+
+
+async def withdrawal_eligibility(session, owner, scope, response):
+    if scope == "agent":
+        wallet = await session.scalar(select(Wallet).where(Wallet.user_id == owner))
+    else:
+        wallet = await session.get(PlatformWallet, "platform")
+    if wallet is None:
+        raise APIError(409, "WALLET_NOT_FOUND")
+    reason = None
+    if await has_pending_refund(session, owner, scope):
+        reason = "REFUND_REVIEW_REQUIRED"
+    elif wallet.debt_balance > 0:
+        reason = "REFUND_DEBT_BLOCKS_PAYOUT"
+    elif wallet.balance <= 0:
+        reason = "INSUFFICIENT_BALANCE"
+    response.headers["X-Account-ID"] = str(owner)
+    return {
+        "balance": money(wallet.balance),
+        "frozenBalance": money(wallet.frozen_balance),
+        "debtBalance": money(wallet.debt_balance),
+        "totalEarned": money(wallet.total_earned),
+        "blockReason": reason,
+    }
+
+
+@router.get("/api/agent/withdrawal-eligibility", response_model=AgentWithdrawalEligibility)
+async def agent_eligibility(
+    response: Response, owner: uuid.UUID = Depends(current_agent_id), session=Depends(get_session)
+):
+    result = await withdrawal_eligibility(session, owner, "agent", response)
+    totals = await income_totals(session, owner, period_range("day"))
+    result["todayNetEarnings"] = money(
+        totals[CommissionRole.PROMOTER] + totals[CommissionRole.PARENT]
+    )
+    return result
+
+
+@router.get("/api/admin/withdrawal-eligibility", response_model=WithdrawalEligibility)
+async def admin_eligibility(
+    response: Response, owner: uuid.UUID = Depends(current_admin_id), session=Depends(get_session)
+):
+    return await withdrawal_eligibility(session, owner, "platform", response)
+
+
+@router.get(
+    "/api/admin/withdrawals/{withdrawal_id}/payout-review-details",
+    response_model=PayoutReviewDetails,
+    response_model_exclude_unset=True,
+)
+@router.get(
+    "/api/admin/withdrawals/{withdrawal_id}/payout-details",
+    response_model=PayoutDetails,
+    response_model_exclude_unset=True,
+)
 async def payout_details(
     withdrawal_id: uuid.UUID,
+    request: Request,
     admin: uuid.UUID = Depends(current_admin_id),
     session=Depends(get_session),
 ):
@@ -236,21 +345,45 @@ async def payout_details(
             .order_by(WithdrawalAction.version)
         )
     ).all()
+    review_details = request.url.path.endswith("/payout-review-details")
+    in_flight = item.status in {"pending", "processing"}
+    block_reason = None
+    if in_flight:
+        if await has_pending_refund(session, item.user_id, item.account_scope):
+            block_reason = "REFUND_REVIEW_REQUIRED"
+        elif wallet.debt_balance > 0:
+            block_reason = "REFUND_DEBT_BLOCKS_PAYOUT"
+        elif wallet.frozen_balance < item.amount:
+            block_reason = "ACCOUNT_RECONCILIATION_REQUIRED"
     return {
         "ownerName": owner.display_name or "未命名账户",
         "claimedBy": str(item.claimed_by) if item.claimed_by else None,
         "claimantName": (claimant.display_name or "管理员") if claimant else None,
-        "canReview": item.status == "pending" or item.claimed_by == admin,
+        "canReview": item.status == "pending"
+        or (item.status == "processing" and item.claimed_by == admin),
         "version": item.version,
         "debtBalance": money(wallet.debt_balance),
         "frozenBalance": money(wallet.frozen_balance),
-        "payoutBlocked": wallet.debt_balance > 0
-        or wallet.frozen_balance < item.amount
-        or await has_pending_refund(session, item.user_id, item.account_scope),
+        "payoutBlocked": block_reason is not None,
+        **(
+            {
+                "canTakeOver": item.status == "processing"
+                and claimant is not None
+                and (not claimant.is_active or claimant.role != UserRole.ADMIN),
+                "payoutBlockReason": block_reason,
+            }
+            if review_details
+            else {}
+        ),
         "history": [
             {
                 "actorId": str(entry.actor_id),
                 "actorName": name or "管理员",
+                **(
+                    {"previousClaimantId": str(entry.previous_claimant_id)}
+                    if review_details and entry.previous_claimant_id
+                    else {}
+                ),
                 "action": entry.action,
                 "fromStatus": entry.from_status,
                 "toStatus": entry.to_status,

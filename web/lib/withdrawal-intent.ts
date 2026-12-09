@@ -54,7 +54,7 @@ export async function lookupWithdrawalIntent(
   signal?: AbortSignal,
 ): Promise<WithdrawalIntentData | null> {
   const response = await fetch(
-    `/api/${scope}/withdrawal-intents/${encodeURIComponent(intent.idempotencyKey)}`,
+    `/api/${scope}/withdrawal-intents?${new URLSearchParams({ key: intent.idempotencyKey })}`,
     {
       credentials: "same-origin",
       cache: "no-store",
