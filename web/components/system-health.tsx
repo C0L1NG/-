@@ -13,6 +13,8 @@ function discrepancyLabel(detail: string) {
     return "存在无对应分润记录的入账";
   if (detail.includes("amount differs")) return "分成与实际入账金额不一致";
   if (detail.includes("refund")) return "退款账目需要核对";
+  if (detail.includes("immutable history"))
+    return "提现记录与操作历史不一致，请核对渠道凭据。";
   if (detail.includes("Withdrawal")) return "提现状态与账目需要核对";
   return "账务记录存在差异";
 }
@@ -150,6 +152,11 @@ export function SystemHealthPanel({
                 <p className="text-[var(--warning)]">
                   {t(discrepancyLabel(item.detail))}
                 </p>
+                {item.acknowledgedBy && (
+                  <p className="mt-2 break-all">
+                    {t("处理人：")} {item.ownerName || item.acknowledgedBy}
+                  </p>
+                )}
                 <details className="mt-2">
                   <summary className="cursor-pointer">
                     {t("查看定位信息")}
@@ -158,11 +165,18 @@ export function SystemHealthPanel({
                 </details>
               </div>
               <button
-                disabled={Boolean(busy) || item.status === "acknowledged"}
+                disabled={
+                  Boolean(busy) ||
+                  (item.status === "acknowledged" && !item.canTakeOver)
+                }
                 onClick={() => acknowledge(item.id)}
                 className="min-h-10 rounded-full bg-[var(--console-raised)] px-4 disabled:opacity-50"
               >
-                {item.status === "acknowledged" ? t("已认领") : t("认领核对")}
+                {item.canTakeOver
+                  ? t("接手处理")
+                  : item.status === "acknowledged"
+                    ? t("已认领")
+                    : t("认领核对")}
               </button>
             </div>
           ))}

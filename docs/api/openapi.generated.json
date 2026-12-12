@@ -661,6 +661,10 @@
             ],
             "title": "Acknowledgedby"
           },
+          "canTakeOver": {
+            "title": "Cantakeover",
+            "type": "boolean"
+          },
           "detail": {
             "title": "Detail",
             "type": "string"
@@ -677,6 +681,17 @@
             "title": "Lastseenat",
             "type": "string"
           },
+          "ownerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownername"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -688,7 +703,9 @@
           "status",
           "firstSeenAt",
           "lastSeenAt",
-          "acknowledgedBy"
+          "acknowledgedBy",
+          "ownerName",
+          "canTakeOver"
         ],
         "title": "AuditCase",
         "type": "object"
@@ -2039,6 +2056,17 @@
             "title": "Debtbalance",
             "type": "string"
           },
+          "failureReference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failurereference"
+          },
           "frozenBalance": {
             "title": "Frozenbalance",
             "type": "string"
@@ -2049,6 +2077,14 @@
             },
             "title": "History",
             "type": "array"
+          },
+          "historyMismatch": {
+            "title": "Historymismatch",
+            "type": "boolean"
+          },
+          "legacyRecord": {
+            "title": "Legacyrecord",
+            "type": "boolean"
           },
           "ownerName": {
             "title": "Ownername",
@@ -2074,6 +2110,17 @@
             "title": "Payoutblocked",
             "type": "boolean"
           },
+          "payoutReference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payoutreference"
+          },
           "provider": {
             "enum": [
               "wechat",
@@ -2081,6 +2128,17 @@
             ],
             "title": "Provider",
             "type": "string"
+          },
+          "rejectionReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejectionreason"
           },
           "status": {
             "title": "Status",
@@ -2116,6 +2174,11 @@
           "frozenBalance",
           "payoutBlocked",
           "history",
+          "legacyRecord",
+          "historyMismatch",
+          "payoutReference",
+          "failureReference",
+          "rejectionReason",
           "canTakeOver"
         ],
         "title": "PayoutReviewDetails",

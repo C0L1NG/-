@@ -25,6 +25,8 @@ localizedPage(
       busy: false,
       error: "",
       page: 1,
+      failedPage: 0,
+      walletFailed: false,
       total: 0,
       loading: false,
       recovering: false,
@@ -47,7 +49,13 @@ localizedPage(
           const key = owner ? `agent_withdrawal_intent:${owner}` : null;
           if (this.storageKey && this.storageKey !== key) {
             this.intent = null;
+            this._request = (this._request || 0) + 1;
             this.setData({
+              loading: false,
+              hasBank: false,
+              accountLabel: "",
+              actualAccountHint: "",
+              draftAccountHint: "",
               amount: "",
               accountId: "",
               accounts: [],
@@ -65,6 +73,8 @@ localizedPage(
               conflict: false,
               busy: false,
               page: 1,
+              failedPage: 0,
+              walletFailed: false,
               total: 0,
             });
           }
@@ -107,53 +117,70 @@ localizedPage(
       this._unloaded = true;
       this.onHide();
     },
-    load() {
+    async load(page = this.data.page) {
       const sequence = (this._request = (this._request || 0) + 1);
-      const page = this.data.page;
-      this.setData({ loading: true });
-      return Promise.all([
+      const current = () =>
+        sequence === this._request && this._visible !== false;
+      this.setData({ loading: true, error: "" });
+      const wallet = Promise.all([
         request("/api/agent/payout-accounts"),
         request("/api/agent/withdrawal-eligibility"),
-        request(`/api/agent/withdrawals?page=${page}&pageSize=20`),
       ])
-        .then(([a, w, r]) => {
-          if (sequence !== this._request || this._visible === false) return;
-          const accounts = a.items.filter((account) => account.verified);
+        .then(([result, eligibility]) => {
+          if (!current()) return;
+          const accounts = result.items.filter((account) => account.verified);
           const selected =
             accounts.find((account) => account.id === this.data.accountId) ||
             (this.intent ? null : accounts[0]);
           this.setData({
             accounts,
+            hasBank: result.items.some((item) => item.provider === "bank"),
             accountId: this.intent?.accountId || selected?.id || "",
             accountLabel: selected?.label || "",
+            walletFailed: false,
             wallet: {
-              ...w,
-              blockMessage: withdrawalBlockMessages?.[w.blockReason],
+              ...eligibility,
+              blockMessage: withdrawalBlockMessages?.[eligibility.blockReason],
             },
-            openReceipt: r.items.some(
+          });
+        })
+        .catch(() => {
+          if (current()) this.setData({ wallet: null, walletFailed: true });
+        });
+      const history = request(`/api/agent/withdrawals?page=${page}&pageSize=20`)
+        .then((result) => {
+          if (!current()) return;
+          this.setData({
+            page,
+            failedPage: 0,
+            items: result.items,
+            total: result.total,
+            openReceipt: result.items.some(
               (item) => item.id === this.data.openReceipt,
             )
               ? this.data.openReceipt
               : "",
-            items: r.items,
-            total: r.total,
-            error: "",
           });
         })
-        .catch((e) => {
-          if (sequence === this._request && this._visible !== false)
-            this.setData({ error: e.message });
-        })
-        .finally(() => {
-          if (sequence === this._request && this._visible !== false)
-            this.setData({ loading: false });
+        .catch(() => {
+          if (current()) this.setData({ failedPage: page });
         });
+      await Promise.all([wallet, history]);
+      if (current()) this.setData({ loading: false });
+    },
+    retryLoad() {
+      return this.load(this.data.failedPage || this.data.page);
     },
     inputBankReference(event) {
       this.setData({ bankReference: event.detail.value });
     },
     async resubmitBank() {
-      if (!this.data.canResubmitBank || this.data.bankPending) return;
+      if (
+        (!this.data.canResubmitBank &&
+          (!this.data.wallet || this.data.hasBank)) ||
+        this.data.bankPending
+      )
+        return;
       const reference = this.data.bankReference.trim();
       if (!/^vault_[a-zA-Z0-9_-]{8,100}$/.test(reference)) {
         this.setData({ error: "请输入有效的付款保管凭据。" });
@@ -206,6 +233,7 @@ localizedPage(
     submit() {
       if (this.data.busy || this.data.conflict || this.data.storageFailed)
         return;
+      if (!this.intent && (this.data.walletFailed || this.data.loading)) return;
       if (!this.intent && this.data.wallet?.blockReason)
         return this.setData({ error: this.data.wallet.blockMessage });
       if (!this.storageKey)
@@ -379,13 +407,11 @@ localizedPage(
     },
     previous() {
       if (this.data.page <= 1) return;
-      this.setData({ page: this.data.page - 1 });
-      this.load();
+      return this.load(this.data.page - 1);
     },
     next() {
       if (this.data.page * 20 >= this.data.total) return;
-      this.setData({ page: this.data.page + 1 });
-      this.load();
+      return this.load(this.data.page + 1);
     },
   },
   "收款与提现",

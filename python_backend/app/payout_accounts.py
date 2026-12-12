@@ -1,10 +1,23 @@
 """Versioned account identities. Existing withdrawals retain their original account."""
 
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 
 from .errors import APIError
-from .models import PayoutAccount, User
+from .models import PayoutAccount, User, UserRole
 from .security import verify_write_identity
+
+
+def payout_scope(role):
+    return "platform" if role == UserRole.ADMIN else "agent"
+
+
+def pending_accounts_filter():
+    return (PayoutAccount.status == "pending") & PayoutAccount.user_id.in_(
+        select(User.id).where(
+            PayoutAccount.account_scope
+            == case((User.role == UserRole.ADMIN, "platform"), else_="agent")
+        )
+    )
 
 
 async def save_payout_account(
@@ -15,6 +28,7 @@ async def save_payout_account(
             if identity is not None:
                 await verify_write_identity(session, identity)
             user = await session.scalar(select(User).where(User.id == owner).with_for_update())
+            scope = payout_scope(user.role)
             if provider == "wechat":
                 if not user.wechat_open_id:
                     raise APIError(409, "WECHAT_IDENTITY_REQUIRED")
@@ -30,6 +44,7 @@ async def save_payout_account(
             active = await session.scalar(
                 select(PayoutAccount).where(
                     PayoutAccount.user_id == owner,
+                    PayoutAccount.account_scope == scope,
                     PayoutAccount.provider == provider,
                     PayoutAccount.status == "active",
                 )
@@ -39,6 +54,7 @@ async def save_payout_account(
             pending = await session.scalar(
                 select(PayoutAccount).where(
                     PayoutAccount.user_id == owner,
+                    PayoutAccount.account_scope == scope,
                     PayoutAccount.provider == provider,
                     PayoutAccount.account_reference == reference,
                     PayoutAccount.status == "pending",
@@ -48,6 +64,7 @@ async def save_payout_account(
                 return pending
             account = PayoutAccount(
                 user_id=owner,
+                account_scope=scope,
                 provider=provider,
                 account_reference=reference,
                 label=label,
@@ -81,13 +98,17 @@ async def decide_payout_account(
             if identity is not None:
                 await verify_write_identity(session, identity, (item.user_id,))
             # All account creation/decisions serialize on the owner, then account.
-            await session.scalar(select(User).where(User.id == item.user_id).with_for_update())
+            owner = await session.scalar(
+                select(User).where(User.id == item.user_id).with_for_update()
+            )
             account = await session.scalar(
                 select(PayoutAccount)
                 .where(PayoutAccount.id == account_id)
                 .with_for_update()
                 .execution_options(populate_existing=True)
             )
+            if account.account_scope != payout_scope(owner.role):
+                raise APIError(409, "PAYOUT_ACCOUNT_CHANGED_RETRY")
             if account.status == "active" and not rejection:
                 if account.verification_reference and account.verification_reference != reference:
                     raise APIError(409, "VERIFICATION_REFERENCE_CONFLICT")
@@ -104,6 +125,7 @@ async def decide_payout_account(
             active = await session.scalar(
                 select(PayoutAccount).where(
                     PayoutAccount.user_id == account.user_id,
+                    PayoutAccount.account_scope == account.account_scope,
                     PayoutAccount.provider == account.provider,
                     PayoutAccount.status == "active",
                 )
@@ -114,6 +136,7 @@ async def decide_payout_account(
                 update(PayoutAccount)
                 .where(
                     PayoutAccount.user_id == account.user_id,
+                    PayoutAccount.account_scope == account.account_scope,
                     PayoutAccount.provider == account.provider,
                     PayoutAccount.status == "active",
                 )
@@ -125,6 +148,7 @@ async def decide_payout_account(
                 update(PayoutAccount)
                 .where(
                     PayoutAccount.user_id == account.user_id,
+                    PayoutAccount.account_scope == account.account_scope,
                     PayoutAccount.provider == account.provider,
                     PayoutAccount.status == "pending",
                     PayoutAccount.id != account.id,

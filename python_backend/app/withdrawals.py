@@ -5,6 +5,7 @@ from sqlalchemy import func, or_, select, text
 
 from .errors import APIError
 from .models import Order, PayoutAccount, User, UserRole, Withdrawal, WithdrawalAction
+from .payout_accounts import payout_scope
 from .security import verify_write_identity
 from .wallets import lock_account, move_account
 
@@ -35,6 +36,15 @@ async def request_withdrawal(
         async with session.begin():
             if identity is not None:
                 await verify_write_identity(session, identity)
+                if identity.user_id != owner or payout_scope(identity.role) != scope:
+                    raise APIError(403, "FORBIDDEN")
+            else:
+                # Internal callers have no HTTP identity. Serialize with role changes too.
+                role = await session.scalar(
+                    select(User.role).where(User.id == owner).with_for_update(key_share=True)
+                )
+                if role is None or payout_scope(role) != scope:
+                    raise APIError(403, "FORBIDDEN")
             await session.execute(
                 text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
                 {"key": f"withdrawal:{owner}:{idempotency_key}"},
@@ -54,7 +64,9 @@ async def request_withdrawal(
                 return previous
             account = await session.scalar(
                 select(PayoutAccount).where(
-                    PayoutAccount.id == account_id, PayoutAccount.user_id == owner
+                    PayoutAccount.id == account_id,
+                    PayoutAccount.user_id == owner,
+                    PayoutAccount.account_scope == scope,
                 )
             )
             if not account or not account.verified or account.status != "active":
@@ -110,9 +122,9 @@ async def review_withdrawal(
             target = {"start": "processing", "confirm": "paid", "reject": "rejected"}[action]
             # Preserve old clients: rejected transferReference was a reason/failure receipt.
             rejection_reason = reason or reference if action == "reject" else None
-            failure = failure_reference or (
-                reference if action == "reject" and item.claimed_by else None
-            )
+            failure = None
+            if action == "reject":
+                failure = failure_reference or (reference if item.claimed_by else None)
             if action == "confirm" and not (reference and 8 <= len(reference) <= 128):
                 raise APIError(409, "VERIFIED_TRANSFER_REFERENCE_REQUIRED")
             if action == "reject":
@@ -243,3 +255,54 @@ async def take_over_withdrawal(
         )
         await session.flush()
         return item
+
+
+def withdrawal_history_matches(item: Withdrawal, history: list[WithdrawalAction]) -> bool:
+    """Pre-audit processing orders can have a first action that starts in processing."""
+    if len(history) != item.version:
+        return False
+    if not history:
+        return True
+    status = history[0].from_status
+    claimant = None
+    if status == "processing":
+        claimant = history[0].previous_claimant_id or history[0].actor_id
+    for version, entry in enumerate(history, 1):
+        if entry.version != version or entry.from_status != status:
+            return False
+        if entry.action != "takeover" and entry.previous_claimant_id is not None:
+            return False
+        if entry.action == "start" and status == "pending":
+            claimant, status = entry.actor_id, "processing"
+        elif entry.action == "takeover" and status == "processing":
+            if (
+                entry.previous_claimant_id != claimant
+                or claimant == entry.actor_id
+                or not entry.reason
+                or not entry.reference
+            ):
+                return False
+            claimant = entry.actor_id
+        elif entry.action == "confirm" and status == "processing":
+            if entry.actor_id != claimant or not entry.reference:
+                return False
+            status = "paid"
+        elif entry.action == "reject" and status in ("pending", "processing"):
+            if not entry.reason:
+                return False
+            if status == "processing" and (entry.actor_id != claimant or not entry.reference):
+                return False
+            status = "rejected"
+        else:
+            return False
+        if entry.to_status != status:
+            return False
+    last = history[-1]
+    return (
+        item.status == status
+        and item.reviewed_by == last.actor_id
+        and item.claimed_by == claimant
+        and item.payout_reference == (last.reference if status == "paid" else None)
+        and item.failure_reference == (last.reference if status == "rejected" else None)
+        and item.rejection_reason == (last.reason if status == "rejected" else None)
+    )

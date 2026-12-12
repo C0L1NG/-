@@ -1,6 +1,9 @@
 "use client";
 
-import { useWorkspaceLanguage } from "@/lib/workspace-language";
+import {
+  WorkspaceLanguageButton,
+  useWorkspaceLanguage,
+} from "@/lib/workspace-language";
 import Link from "next/link";
 import { Money } from "./money";
 import {
@@ -12,6 +15,7 @@ import {
   UsersRound,
   Share2,
   ChevronRight,
+  ChevronDown,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { AgentWithdrawalEligibility } from "@/lib/api-contract.generated";
@@ -84,7 +88,7 @@ export function AgentHome() {
       });
     return () => controller.abort();
   }, [demo, revision, demoData]);
-  const name = t(overview?.displayName || "代理账户");
+  const name = overview?.displayName || t("代理账户");
   const level = overview
     ? overview.currentCommissionRatePercent === 49
       ? "二级合伙人"
@@ -111,15 +115,18 @@ export function AgentHome() {
               name.slice(0, 1)
             )}
           </span>
-          <span>
+          <span className="min-w-0 truncate">
             <span className="partner-greeting">{t("个人账户")}</span>
-            <strong>{name}</strong>
+            <strong className="truncate">{name}</strong>
           </span>
         </Link>
-        <Link href="/agent/profile/" className="partner-level">
-          {t(level)}
-          <ChevronRight size={12} />
-        </Link>
+        <div className="flex shrink-0 items-center">
+          <Link href="/agent/profile/" className="partner-level">
+            {t(level)}
+            <ChevronRight size={12} />
+          </Link>
+          <WorkspaceLanguageButton />
+        </div>
       </header>
       <section aria-label={t("可用余额")} className="partner-balance">
         <div className="partner-balance-label">
@@ -148,9 +155,7 @@ export function AgentHome() {
             </strong>
           )}
         </div>
-        <p className="partner-currency">
-          {t("人民币账户")} <span>·</span> CNY
-        </p>
+        <p className="partner-currency">{t("人民币账户")}</p>
         <div className="mt-5 grid grid-cols-2 gap-2.5">
           <button
             type="button"
@@ -235,18 +240,12 @@ export function AgentHome() {
           </p>
         )}
       </section>
-      <section aria-label={t("收益概览")} className="partner-account">
-        <Link href="/agent/progress/" className="account-ribbon">
-          <span>
-            {t("你的佣金账户")} <ChevronRight size={20} />
-          </span>
-          <ArrowRight size={26} strokeWidth={2.5} />
-        </Link>
+      <details className="partner-account">
+        <summary>
+          {t("收益概览")}
+          <ChevronDown size={18} />
+        </summary>
         <div className="partner-account-body">
-          <Link href="/agent/progress/" className="account-title">
-            <h2>{t("主账户")}</h2>
-            <ChevronRight size={23} />
-          </Link>
           <div className="account-currency-row">
             <span className="currency-emblem">¥</span>
             <div>
@@ -279,7 +278,7 @@ export function AgentHome() {
             ))}
           </div>
         </div>
-      </section>
+      </details>
       <div className="mt-5">
         <RefreshStatus
           demo={demo}

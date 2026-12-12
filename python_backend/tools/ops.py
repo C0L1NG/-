@@ -17,6 +17,7 @@ from app.models import (
     AuthRateLimit,
     Order,
     PaymentStatus,
+    ReconciliationCase,
     SettlementStatus,
     User,
     UserRole,
@@ -75,6 +76,14 @@ async def run(args):
                     if not user:
                         raise ValueError("Account not found")
                     if args.active == "false" and user.role == UserRole.ADMIN:
+                        cases = await session.scalars(
+                            select(ReconciliationCase.id).where(
+                                ReconciliationCase.status == "acknowledged",
+                                ReconciliationCase.acknowledged_by == user.id,
+                            )
+                        )
+                        for case_id in cases:
+                            print(f"Reconciliation case requires handoff: {case_id}")
                         in_flight = await session.scalars(
                             select(Withdrawal.id)
                             .where(

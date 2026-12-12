@@ -7,7 +7,7 @@ import { Money } from "./money";
 import { displayAmount } from "@/lib/money";
 import { decimalMoney, moneyCents } from "@/lib/money";
 import { demoAdminOverview } from "@/lib/admin-demo-data";
-import { useLiveRefresh } from "./live-refresh";
+
 export function WalletSummary({
   demo = false,
   revision: parentRevision = 0,
@@ -17,7 +17,7 @@ export function WalletSummary({
   revision?: number;
   hero?: boolean;
 }) {
-  const { revision, refresh } = useLiveRefresh(!demo);
+  const [revision, setRevision] = useState(0);
   const { t } = useWorkspaceLanguage();
   const [wallet, setWallet] = useState<WalletState | null>(null),
     [error, setError] = useState(false);
@@ -49,14 +49,16 @@ export function WalletSummary({
       {!hero && (
         <div className="account-ribbon">
           <span>{t("平台结算账户")}</span>
-          <span aria-hidden="true">↗</span>
         </div>
       )}
       <div className={hero ? "wallet-contents" : "owner-wallet-body"}>
         {error ? (
           <p role="alert" className="text-sm text-[var(--console-muted)]">
             {t("钱包余额暂时不可用")}{" "}
-            <button className="ml-2 text-[var(--positive)]" onClick={refresh}>
+            <button
+              className="ml-2 text-[var(--positive)]"
+              onClick={() => setRevision((value) => value + 1)}
+            >
               {t("重试")}
             </button>
           </p>

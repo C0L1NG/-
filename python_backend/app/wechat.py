@@ -55,20 +55,33 @@ class WechatClient:
                 self._token = None
             if self._token and self._token[1] > time.monotonic() + 60:
                 return self._token[0]
-            response = await self.http.get(
-                "https://api.weixin.qq.com/cgi-bin/token",
-                params={
-                    "grant_type": "client_credential",
-                    "appid": self.app_id,
-                    "secret": self.app_secret,
-                },
-            )
-            body = response.json()
-            if not response.is_success or body.get("errcode") or not body.get("access_token"):
+            try:
+                response = await self.http.get(
+                    "https://api.weixin.qq.com/cgi-bin/token",
+                    params={
+                        "grant_type": "client_credential",
+                        "appid": self.app_id,
+                        "secret": self.app_secret,
+                    },
+                )
+                response.raise_for_status()
+                body = response.json()
+                if not isinstance(body, dict) or body.get("errcode"):
+                    raise ValueError
+                token = body.get("access_token")
+                lifetime = body.get("expires_in", 7200)
+                if (
+                    not isinstance(token, str)
+                    or not token.strip()
+                    or type(lifetime) is not int
+                    or not 0 < lifetime <= 86400
+                ):
+                    raise ValueError
+            except (httpx.HTTPError, ValueError):
                 raise APIError(
                     502, "WECHAT_TOKEN_UNAVAILABLE", "WeChat service is temporarily unavailable"
-                )
-            self._token = (body["access_token"], time.monotonic() + body.get("expires_in", 7200))
+                ) from None
+            self._token = (token, time.monotonic() + lifetime)
             return self._token[0]
 
     async def get_unlimited_code(self, scene: str, page: str) -> tuple[bytes, str]:

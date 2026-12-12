@@ -439,6 +439,11 @@ export type PayoutReviewDetails = {
   frozenBalance: string;
   payoutBlocked: boolean;
   history: WithdrawalReviewAction[];
+  legacyRecord: boolean;
+  historyMismatch: boolean;
+  payoutReference: string | null;
+  failureReference: string | null;
+  rejectionReason: string | null;
   canTakeOver: boolean;
   payoutBlockReason?: "REFUND_REVIEW_REQUIRED" | "REFUND_DEBT_BLOCKS_PAYOUT" | "ACCOUNT_RECONCILIATION_REQUIRED" | null;
 };
@@ -531,6 +536,8 @@ export type AuditCase = {
   firstSeenAt: string;
   lastSeenAt: string;
   acknowledgedBy: string | null;
+  ownerName: string | null;
+  canTakeOver: boolean;
 };
 
 export type CasePage = {

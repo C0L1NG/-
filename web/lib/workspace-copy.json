@@ -451,5 +451,8 @@
   "提现状态已更新，请核对最新记录。": "This withdrawal changed. Review the latest record.",
   "此笔提现的经办状态已变更。": "The withdrawal assignment changed.",
   "冻结余额与账目不一致，请先对账。": "The held balance differs from the ledger. Reconcile the account first.",
-  "没有可用余额可以提现。": "There is no available balance to withdraw."
+  "没有可用余额可以提现。": "There is no available balance to withdraw.",
+  "提现记录与操作历史不一致，请核对渠道凭据。": "Withdrawal data conflicts with the action history. Check the provider receipt.",
+  "历史记录 · 无完整操作历史": "Legacy record · Incomplete action history",
+  "经办信息见操作历史": "See action history for reviewer details"
 }

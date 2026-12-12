@@ -12,7 +12,7 @@ from app.migrations import upgrade_connection
 
 
 @asynccontextmanager
-async def temporary_database():
+async def temporary_database(revision="head"):
     url = make_url(os.environ["TEST_DATABASE_URL"])
     if not (url.database or "").endswith("_test"):
         raise ValueError("TEST_DATABASE_URL must name a disposable database ending in _test")
@@ -26,7 +26,7 @@ async def temporary_database():
             clean.set(query={"schema": schema}).render_as_string(hide_password=False)
         )
         async with engine.begin() as connection:
-            await connection.run_sync(upgrade_connection)
+            await connection.run_sync(upgrade_connection, revision)
         yield factory
     finally:
         if engine is not None:

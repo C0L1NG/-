@@ -412,12 +412,14 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
             </button>
           ))}
         </nav>
-        <div className="console-heading mb-7 mt-8 flex flex-wrap items-center justify-between gap-4">
+        <div className="console-heading my-4 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="console-breadcrumb text-xs text-[var(--console-dim)]">
-              {t("管理中心")} <span className="mx-2">/</span> {title}
-            </p>
-            <h1 className="mt-2 text-[28px] font-semibold tracking-tight">
+            {view !== "overview" && (
+              <p className="console-breadcrumb text-xs text-[var(--console-dim)]">
+                {t("管理中心")} <span className="mx-2">/</span> {title}
+              </p>
+            )}
+            <h1 className=" text-[28px] font-semibold tracking-tight">
               {title}
             </h1>
           </div>
@@ -558,7 +560,7 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
                 </p>
               </section>
             </details>
-            <div className="console-audit mt-6">{auditSection}</div>
+            <div className="console-audit">{auditSection}</div>
           </>
         )}
         {view === "network" && (

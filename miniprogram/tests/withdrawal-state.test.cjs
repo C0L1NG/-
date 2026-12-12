@@ -249,3 +249,111 @@ test("a failed draft write leaves the amount editable and sends no request", () 
   assert.equal(page.data.amount, "8.00");
   assert.equal(requests, 0);
 });
+
+test("failed history keeps the displayed page and retries the requested page independently", async () => {
+  const pages = [];
+  let walletDown = false;
+  const page = mount(async (path) => {
+    if (path.includes("withdrawal-eligibility")) {
+      if (walletDown) throw new Error("offline");
+      return { balance: "32.00" };
+    }
+    if (path.includes("payout-accounts")) return { items: [] };
+    const n = Number(
+      new URL(path, "https://test.local").searchParams.get("page"),
+    );
+    pages.push(n);
+    if (pages.length === 2) throw new Error("timeout");
+    return {
+      items: Array.from({ length: 20 }, (_, i) => ({
+        id: (n - 1) * 20 + i + 1,
+      })),
+      total: 45,
+    };
+  });
+  await page.load();
+  await page.next();
+  assert.equal(page.data.page, 1);
+  assert.equal(page.data.failedPage, 2);
+  assert.equal(page.data.items[0].id, 1);
+  assert.equal(page.data.wallet.balance, "32.00");
+  walletDown = true;
+  await page.retryLoad();
+  assert.equal(page.data.page, 2);
+  assert.equal(page.data.failedPage, 0);
+  assert.equal(page.data.items[0].id, 21);
+  assert.equal(page.data.items[19].id, 40);
+  assert.equal(page.data.walletFailed, true);
+  assert.equal(page.data.wallet, null);
+  walletDown = false;
+  await page.retryLoad();
+  assert.equal(page.data.walletFailed, false);
+  assert.deepEqual(pages, [1, 2, 2, 2]);
+});
+
+test("owner web shortcuts carry only an allowed destination and the selected locale", async () => {
+  let page;
+  const links = [];
+  vm.runInNewContext(
+    fs.readFileSync("admin_miniprogram/pages/dashboard/index.js", "utf8"),
+    {
+      require(name) {
+        if (name.endsWith("/locale"))
+          return {
+            localizedPage(value) {
+              page = value;
+            },
+          };
+        if (name.endsWith("/config"))
+          return { WEB_BASE_URL: "https://test.local" };
+        return { request: async () => ({ ticket: "code&123" }) };
+      },
+      wx: {
+        navigateTo({ url }) {
+          links.push(decodeURIComponent(url.split("?url=")[1]));
+        },
+      },
+    },
+  );
+  page.data.language = "en";
+  for (const destination of [
+    "dashboard",
+    "treasury",
+    "https://other.invalid/",
+  ]) {
+    page.web({ currentTarget: { dataset: { destination } } });
+    await tick();
+  }
+  assert.deepEqual(
+    links,
+    ["dashboard", "treasury", "dashboard"].map(
+      (destination) =>
+        "https://test.local/login/#ticket=code%26123&destination=" +
+        destination +
+        "&lang=en",
+    ),
+  );
+});
+
+test("an owner with no current bank can submit a fresh reference and cannot duplicate a pending one", async () => {
+  let posts = 0;
+  const page = mount(async (path, options) => {
+    if (options?.method === "POST") {
+      posts++;
+      assert.equal(options.data.vaultReference, "vault_newbank001");
+      return { id: "new-bank", verified: false };
+    }
+    if (path.endsWith("/withdrawal-eligibility")) return { balance: "40.00" };
+    if (path.endsWith("/payout-accounts") && posts)
+      return { items: [{ id: "new-bank", provider: "bank", verified: false }] };
+    return { items: [], total: 0 };
+  });
+  await page.onShow();
+  page.inputBankReference({ detail: { value: "vault_newbank001" } });
+  await page.resubmitBank();
+  assert.equal(page.data.hasBank, true);
+  assert.equal(page.data.accountId, "");
+  page.inputBankReference({ detail: { value: "vault_newbank001" } });
+  await page.resubmitBank();
+  assert.equal(posts, 1);
+});

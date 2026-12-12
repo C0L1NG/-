@@ -33,7 +33,11 @@ localizedPage(
         this.setData(patch);
       });
     },
-    web() {
+    web(event) {
+      const destination =
+        event.currentTarget.dataset.destination === "treasury"
+          ? "treasury"
+          : "dashboard";
       const { WEB_BASE_URL } = require("../../config");
       if (!WEB_BASE_URL)
         return wx.showToast({
@@ -46,7 +50,9 @@ localizedPage(
             WEB_BASE_URL +
             "/login/#ticket=" +
             encodeURIComponent(result.ticket) +
-            "&next=%2Fadmin%2Fmobile%2F&lang=" +
+            "&destination=" +
+            destination +
+            "&lang=" +
             (this.data.language === "en" ? "en" : "zh");
           wx.navigateTo({
             url: "/pages/web/index?url=" + encodeURIComponent(url),

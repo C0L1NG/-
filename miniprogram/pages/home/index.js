@@ -7,6 +7,7 @@ const {
 localizedPage(
   {
     data: {
+      accountOpen: false,
       loading: true,
       error: "",
       activityError: "",
@@ -118,6 +119,9 @@ localizedPage(
             })
             .catch((error) => this.showLoginError(error))
         : this.load();
+    },
+    toggleAccount() {
+      this.setData({ accountOpen: !this.data.accountOpen });
     },
     toggleBalance() {
       togglePrivacy(this);

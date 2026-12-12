@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { adminGet } from "@/lib/admin-api";
 import type { OperationsSummary } from "@/lib/api-contract.generated";
-import { RefreshStatus, useLiveRefresh } from "./live-refresh";
+
 export type TreasuryFocus = {
   tab: "review" | "account" | "events";
   status?: "pending" | "processing";
@@ -22,12 +22,9 @@ export function AdminOperations({
   refreshKey?: number;
   compact?: boolean;
 }) {
-  const { revision, refresh } = useLiveRefresh(!demo);
   const { t } = useWorkspaceLanguage();
   const [data, setData] = useState<OperationsSummary | null>(null),
-    [error, setError] = useState(""),
-    [loading, setLoading] = useState(!demo),
-    [at, setAt] = useState<string | null>(null);
+    [error, setError] = useState("");
   useEffect(() => {
     if (demo) {
       setData({
@@ -40,7 +37,7 @@ export function AdminOperations({
       return;
     }
     const controller = new AbortController();
-    setLoading(true);
+
     setError("");
     adminGet<OperationsSummary>(
       "/api/admin/operations-summary",
@@ -49,17 +46,13 @@ export function AdminOperations({
       .then((result) => {
         if (!controller.signal.aborted) {
           setData(result);
-          setAt(new Date().toISOString());
         }
       })
       .catch(() => {
         if (!controller.signal.aborted) setError("资金待办暂时无法读取");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [demo, revision, refreshKey]);
+  }, [demo, refreshKey]);
   const entries = [
     {
       label: "待审核提现",
@@ -103,7 +96,6 @@ export function AdminOperations({
             </span>
           )}
         </h2>
-        <RefreshStatus demo={demo} busy={loading} at={at} onRefresh={refresh} />
       </div>
       {error ? (
         <p
@@ -116,7 +108,6 @@ export function AdminOperations({
         <div className="queue-clear">
           <span className="queue-health-dot" />
           <strong>{t("当前没有待处理事项")}</strong>
-          <p>{t("提现、收款账户与支付通知均已处理。")}</p>
         </div>
       ) : (
         <div className="queue-list grid grid-cols-2 gap-3 lg:grid-cols-4">

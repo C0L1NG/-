@@ -101,7 +101,9 @@ async def run(browser_name, output):
                 url = urlsplit(request.url)
                 path, params = url.path, parse_qs(url.query)
                 value, status = {}, 200
-                if path == "/api/agent/overview":
+                if path == "/api/auth/web/exchange":
+                    value = {"role": state["exchange_role"]}
+                elif path == "/api/agent/overview":
                     value = data["agent"]["overview"]
                 elif path == "/api/agent/referral":
                     value, status = (
@@ -194,7 +196,14 @@ async def run(browser_name, output):
                         "frozenBalance": "10.00",
                         "debtBalance": "0.00",
                         "history": [],
-                        "version": 1,
+                        "version": 0 if state["review_status"] == "paid" else 1,
+                        "legacyRecord": state["review_status"] == "paid",
+                        "historyMismatch": False,
+                        "payoutReference": "legacy-paid-0001"
+                        if state["review_status"] == "paid"
+                        else None,
+                        "failureReference": None,
+                        "rejectionReason": None,
                         "withdrawalId": account_id,
                         "status": state["review_status"],
                         "canReview": state["review_status"] == "processing",
@@ -357,6 +366,8 @@ async def run(browser_name, output):
                     0
                 )
                 await expect(receipt.locator("form")).to_have_count(0)
+                await expect(receipt.get_by_text("历史记录 · 无完整操作历史")).to_be_visible()
+                await expect(receipt.get_by_text("legacy-paid-0001", exact=False)).to_be_visible()
                 results["paid_details_are_read_only"] = True
                 state["withdrawals"] = []
                 results["payout_owner_contrast_across_desktop_and_mobile"] = True
@@ -497,25 +508,49 @@ async def run(browser_name, output):
                 results["storage_read_failure_blocks_until_recovered"] = True
                 state["overview_failure"] = False
                 state["referral_failure"] = False
-                await page.set_viewport_size({"width": 1440, "height": 1000})
+                await page.set_viewport_size({"width": 1440, "height": 900})
                 await page.goto(base + "/admin/pc/?view=overview")
                 await page.get_by_text("平台可用余额", exact=False).first.wait_for()
-                await page.screenshot(path=str(output / "admin-1440.png"), full_page=True)
-                for width in (375, 430):
-                    await page.set_viewport_size({"width": width, "height": 667})
+                first = page.locator(".console-audit tbody tr").first
+                await expect(first).to_be_in_viewport(ratio=1)
+                await page.screenshot(path=str(output / "admin-1440.png"))
+                results["admin_first_row_visible"] = True
+                for width, height in ((375, 667), (430, 932)):
+                    await page.set_viewport_size({"width": width, "height": height})
                     await page.goto(base + "/agent/")
-                    await expect(
-                        page.get_by_role("button", name="申请提现", exact=True)
-                    ).to_be_visible()
                     await expect(page.get_by_text("今日净入账 · UTC")).to_be_visible()
-                    await expect(page.locator(".partner-ledger-row").first).to_be_in_viewport(
-                        ratio=0.8
-                    )
+                    rows = page.locator(".partner-ledger-row")
+                    await expect(rows).to_have_count(2)
                     await page.evaluate("document.fonts.ready")
-                    assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-                    await page.screenshot(path=str(output / f"agent-{width}.png"), full_page=True)
-                await page.get_by_role("button", name="English", exact=True).click()
-                await expect(page.locator("html")).to_have_attribute("lang", "en")
+                    for lang in ("zh", "en"):
+                        if lang == "en":
+                            await page.get_by_role("button", name="English", exact=True).click()
+                        await expect(page.locator("html")).to_have_attribute(
+                            "lang", "zh-CN" if lang == "zh" else lang
+                        )
+                        for _ in range(2):
+                            assert await page.evaluate(
+                                "document.documentElement.scrollWidth <= innerWidth"
+                            )
+                            bottom = await rows.last.evaluate(
+                                "el => el.getBoundingClientRect().bottom"
+                            )
+                            top = await page.locator(".partner-nav").evaluate(
+                                "el => el.getBoundingClientRect().top"
+                            )
+                            assert bottom <= top, (width, lang, bottom, top)
+                            await page.locator(".partner-eye").click()
+                        await page.screenshot(path=str(output / f"agent-{width}-{lang}.png"))
+                        details = page.locator(".partner-account")
+                        await expect(details.locator(".account-estimate")).to_be_hidden()
+                        await details.locator("summary").click()
+                        await expect(details.locator(".account-estimate")).to_be_visible()
+                        await details.locator("summary").click()
+                        await page.evaluate("window.scrollTo(0,0)")
+                    if width == 375:
+                        await page.get_by_role("button", name="中文", exact=True).click()
+                        await expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
+                results["two_rows_above_navigation_and_account_details"] = True
                 await expect(page.locator(".partner-level")).to_contain_text("Level 1 partner")
                 agent_nav = page.get_by_role("navigation", name="Partner navigation")
                 await expect(agent_nav.get_by_role("link")).to_have_count(4)
@@ -528,6 +563,24 @@ async def run(browser_name, output):
                 await page.goto(base + "/admin/mobile/")
                 await expect(page.get_by_role("navigation").get_by_role("link")).to_have_count(3)
                 results["english_preferences_and_both_bottom_navs"] = True
+                for role, destination, target in (
+                    ("admin", "treasury", "/admin/mobile/treasury/"),
+                    ("admin", "dashboard", "/admin/mobile/"),
+                    ("admin", "unknown", "/admin/pc/"),
+                    ("agent", "treasury", "/agent/"),
+                ):
+                    state["exchange_role"] = role
+                    await page.goto(
+                        base + "/login/#ticket=test-code&lang=en&destination=" + destination
+                    )
+                    await expect(page.locator("form input")).to_have_value("test-code")
+                    await page.locator("form button:not([type])").click()
+                    await page.wait_for_url(
+                        lambda url: urlsplit(url).path.rstrip("/") == target.rstrip("/"),
+                        timeout=5000,
+                    )
+                    await expect(page.locator("html")).to_have_attribute("lang", "en")
+                results["ticket_destination_by_role"] = True
                 assert not errors, errors
                 results["mobile_375_430_no_horizontal_overflow"] = True
                 results["javascript_page_errors"] = errors

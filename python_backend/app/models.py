@@ -7,6 +7,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    FetchedValue,
     ForeignKey,
     Index,
     Integer,
@@ -395,6 +396,9 @@ class Refund(Base):
 
 class PayoutAccount(Base):
     __tablename__ = "payout_accounts"
+    account_scope: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default=FetchedValue()
+    )
     id: Mapped[uuid.UUID] = uuid_id()
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
@@ -420,6 +424,7 @@ class PayoutAccount(Base):
         Index(
             "payout_accounts_active_key",
             "user_id",
+            "account_scope",
             "provider",
             unique=True,
             postgresql_where=text("status = 'active'"),
@@ -427,10 +432,15 @@ class PayoutAccount(Base):
         Index(
             "payout_accounts_pending_key",
             "user_id",
+            "account_scope",
             "provider",
             "account_reference",
             unique=True,
             postgresql_where=text("status = 'pending'"),
+        ),
+        CheckConstraint(
+            "account_scope IN ('platform','agent') OR (account_scope = 'unassigned' AND status = 'retired')",
+            name="payout_accounts_scope_check",
         ),
         CheckConstraint("provider IN ('wechat','bank')", name="payout_accounts_provider_check"),
         CheckConstraint(
@@ -473,6 +483,7 @@ class Withdrawal(Base):
     )
     __table_args__ = (
         Index("withdrawals_user_idempotency_key", "user_id", "idempotency_key", unique=True),
+        Index("withdrawals_owner_scope_idx", "user_id", "account_scope", "created_at", "id"),
         Index("withdrawals_status_created_at_idx", "status", "created_at", "id"),
         CheckConstraint(
             "account_scope IN ('agent','platform')", name="withdrawals_account_scope_check"
@@ -606,3 +617,19 @@ class ReconciliationCase(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
     )
     resolved_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+
+
+class ReconciliationClaim(Base):
+    __tablename__ = "reconciliation_claims"
+    __table_args__ = (Index("reconciliation_claims_case_idx", "case_id", "created_at"),)
+    id: Mapped[uuid.UUID] = uuid_id()
+    case_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("reconciliation_cases.id", ondelete="RESTRICT")
+    )
+    previous_owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    actor_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    created_at: Mapped[datetime] = created_at()

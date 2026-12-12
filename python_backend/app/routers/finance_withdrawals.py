@@ -43,6 +43,7 @@ from ..withdrawals import (
     request_withdrawal,
     review_withdrawal,
     take_over_withdrawal,
+    withdrawal_history_matches,
 )
 
 router = APIRouter(tags=["financial lifecycle"])
@@ -106,6 +107,10 @@ async def platform_withdrawal(
     )
 
 
+def withdrawal_owner(owner, scope):
+    return (Withdrawal.user_id == owner, Withdrawal.account_scope == scope)
+
+
 @router.get("/api/agent/withdrawals", response_model=WithdrawalPage)
 async def own_withdrawals(
     page: int = Query(1, ge=1, le=10_000),
@@ -113,13 +118,12 @@ async def own_withdrawals(
     owner: uuid.UUID = Depends(current_agent_id),
     session=Depends(get_session),
 ):
-    total = await session.scalar(
-        select(func.count()).select_from(Withdrawal).where(Withdrawal.user_id == owner)
-    )
+    owned = withdrawal_owner(owner, "agent")
+    total = await session.scalar(select(func.count()).select_from(Withdrawal).where(*owned))
     items = (
         await session.scalars(
             select(Withdrawal)
-            .where(Withdrawal.user_id == owner)
+            .where(*owned)
             .order_by(Withdrawal.created_at.desc(), Withdrawal.id.desc())
             .offset((page - 1) * pageSize)
             .limit(pageSize)
@@ -136,8 +140,7 @@ async def own_withdrawals(
 async def lookup_withdrawal_intent(owner, scope, key, session):
     item = await session.scalar(
         select(Withdrawal).where(
-            Withdrawal.user_id == owner,
-            Withdrawal.account_scope == scope,
+            *withdrawal_owner(owner, scope),
             Withdrawal.idempotency_key == key,
         )
     )
@@ -367,6 +370,13 @@ async def payout_details(
         "payoutBlocked": block_reason is not None,
         **(
             {
+                "legacyRecord": not history and item.version == 0 and item.status != "pending",
+                "historyMismatch": not withdrawal_history_matches(
+                    item, [entry for entry, _ in history]
+                ),
+                "payoutReference": item.payout_reference,
+                "failureReference": item.failure_reference,
+                "rejectionReason": item.rejection_reason,
                 "canTakeOver": item.status == "processing"
                 and claimant is not None
                 and (not claimant.is_active or claimant.role != UserRole.ADMIN),

@@ -6,7 +6,14 @@ from sqlalchemy import func, select
 
 from ..db import get_session
 from ..errors import APIError
-from ..models import PaymentInbox, ReconciliationCase, WorkerHealth
+from ..models import (
+    PaymentInbox,
+    ReconciliationCase,
+    ReconciliationClaim,
+    User,
+    UserRole,
+    WorkerHealth,
+)
 from ..operations import health_state
 from ..presentation import iso_utc
 from ..security import Identity, current_admin_id, current_admin_identity, verify_write_identity
@@ -34,6 +41,8 @@ class AuditCase(BaseModel):
     firstSeenAt: str
     lastSeenAt: str
     acknowledgedBy: str | None
+    ownerName: str | None
+    canTakeOver: bool
 
 
 class CasePage(BaseModel):
@@ -43,7 +52,11 @@ class CasePage(BaseModel):
     pageSize: int
 
 
-def case_json(item):
+def inactive_owner(owner):
+    return owner is None or not owner.is_active or owner.role != UserRole.ADMIN
+
+
+def case_json(item, owner):
     return {
         "id": item.id,
         "detail": item.detail,
@@ -51,6 +64,8 @@ def case_json(item):
         "firstSeenAt": iso_utc(item.first_seen_at),
         "lastSeenAt": iso_utc(item.last_seen_at),
         "acknowledgedBy": str(item.acknowledged_by) if item.acknowledged_by else None,
+        "ownerName": owner.display_name if owner else None,
+        "canTakeOver": item.status == "acknowledged" and inactive_owner(owner),
     }
 
 
@@ -93,8 +108,9 @@ async def audit_cases(
 ):
     condition = ReconciliationCase.status != "resolved"
     rows = (
-        await session.scalars(
-            select(ReconciliationCase)
+        await session.execute(
+            select(ReconciliationCase, User)
+            .outerjoin(User, User.id == ReconciliationCase.acknowledged_by)
             .where(condition)
             .order_by(ReconciliationCase.last_seen_at.desc(), ReconciliationCase.id)
             .offset((page - 1) * pageSize)
@@ -102,7 +118,7 @@ async def audit_cases(
         )
     ).all()
     return {
-        "items": [case_json(item) for item in rows],
+        "items": [case_json(item, owner) for item, owner in rows],
         "page": page,
         "pageSize": pageSize,
         "total": await session.scalar(
@@ -117,14 +133,28 @@ async def acknowledge(
 ):
     async with request.app.state.session_factory() as session:
         async with session.begin():
-            await verify_write_identity(session, admin)
+            prior = await session.scalar(
+                select(ReconciliationCase.acknowledged_by).where(ReconciliationCase.id == case_id)
+            )
+            await verify_write_identity(session, admin, (prior,) if prior else ())
             item = await session.scalar(
                 select(ReconciliationCase).where(ReconciliationCase.id == case_id).with_for_update()
             )
             if item is None:
                 raise APIError(404, "RECONCILIATION_CASE_NOT_FOUND")
-            if item.status == "acknowledged" and item.acknowledged_by != admin.user_id:
+            if item.status == "resolved":
+                raise APIError(409, "RECONCILIATION_CASE_RESOLVED")
+            actor = await session.get(User, admin.user_id)
+            if item.acknowledged_by == admin.user_id:
+                return case_json(item, actor)
+            if item.acknowledged_by != prior or (
+                prior and not inactive_owner(await session.get(User, prior))
+            ):
                 raise APIError(409, "RECONCILIATION_CASE_ALREADY_CLAIMED")
-            if item.status != "resolved":
-                item.status, item.acknowledged_by = "acknowledged", admin.user_id
-            return case_json(item)
+            session.add(
+                ReconciliationClaim(
+                    case_id=item.id, previous_owner_id=prior, actor_id=admin.user_id
+                )
+            )
+            item.status, item.acknowledged_by = "acknowledged", admin.user_id
+            return case_json(item, actor)

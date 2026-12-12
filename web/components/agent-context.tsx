@@ -176,9 +176,12 @@ export function AgentShell({
       >
         <div className="partner-phone relative mx-auto min-h-dvh w-full max-w-[430px] overflow-x-hidden bg-[var(--agent-bg)] text-[var(--agent-text)] transition-colors duration-300">
           <main className="px-5 pb-[calc(116px+env(safe-area-inset-bottom))] pt-[max(16px,env(safe-area-inset-top))]">
-            <div className="mb-2 flex justify-end">
-              <WorkspaceLanguageButton />
-            </div>
+            {(authDenied ||
+              (pathname !== "/agent" && pathname !== "/agent/")) && (
+              <div className="mb-2 flex justify-end">
+                <WorkspaceLanguageButton />
+              </div>
+            )}
             {demo && (
               <div className="mb-5 flex items-center gap-2 text-[10px] tracking-wide text-[var(--agent-muted)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--action-bg)]" />

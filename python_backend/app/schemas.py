@@ -348,6 +348,11 @@ class WithdrawalReviewAction(WithdrawalActionData):
 
 
 class PayoutReviewDetails(PayoutDetails):
+    legacyRecord: bool
+    historyMismatch: bool
+    payoutReference: str | None
+    failureReference: str | None
+    rejectionReason: str | None
     history: list[WithdrawalReviewAction]
     canTakeOver: bool
     payoutBlockReason: (

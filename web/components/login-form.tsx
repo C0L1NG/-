@@ -21,7 +21,13 @@ export function LoginForm() {
     const locale = params.get("lang");
     if (locale === "en" || locale === "zh") setWorkspaceLanguage(locale);
     const value = params.get("ticket");
-    if (params.get("next") === "/admin/mobile/") setNext("/admin/mobile/");
+    const destination = params.get("destination");
+    if (destination === "treasury") setNext("/admin/mobile/treasury/");
+    else if (
+      destination === "dashboard" ||
+      params.get("next") === "/admin/mobile/"
+    )
+      setNext("/admin/mobile/");
     if (value) {
       setRole("agent");
       setTicket(value);

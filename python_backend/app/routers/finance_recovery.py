@@ -13,6 +13,7 @@ from ..models import (
 from ..payments import (
     process_payment_inbox,
 )
+from ..payout_accounts import pending_accounts_filter
 from ..presentation import iso_utc
 from ..schemas import (
     CommissionResult,
@@ -84,7 +85,7 @@ async def operations_summary(
         ).all()
     )
     unverified = await session.scalar(
-        select(func.count()).select_from(PayoutAccount).where(PayoutAccount.status == "pending")
+        select(func.count()).select_from(PayoutAccount).where(pending_accounts_filter())
     )
     return {
         "pendingWithdrawals": withdrawal_counts.get("pending", 0),

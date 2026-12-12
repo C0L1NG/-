@@ -6,10 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
 from ..db import get_session
-from ..models import (
-    PayoutAccount,
-)
-from ..payout_accounts import decide_payout_account, save_payout_account
+from ..models import PayoutAccount
+from ..payout_accounts import decide_payout_account, pending_accounts_filter, save_payout_account
 from ..presentation import iso_utc
 from ..schemas import (
     PayoutAccountData,
@@ -72,19 +70,27 @@ async def admin_account(
     return await save_account(body, owner, request)
 
 
-async def list_accounts(session, owner):
+async def list_accounts(session, owner, scope):
     accounts = await session.scalars(
         select(PayoutAccount)
-        .where(PayoutAccount.user_id == owner, PayoutAccount.status.in_(["active", "pending"]))
+        .where(
+            PayoutAccount.user_id == owner,
+            PayoutAccount.account_scope == scope,
+            PayoutAccount.status.in_(["active", "pending"]),
+        )
         .order_by(PayoutAccount.created_at, PayoutAccount.id)
     )
     return {"items": [account_json(item) for item in accounts]}
 
 
-async def rejected_accounts(session, owner):
+async def rejected_accounts(session, owner, scope):
     rejected = await session.scalars(
         select(PayoutAccount)
-        .where(PayoutAccount.user_id == owner, PayoutAccount.status == "rejected")
+        .where(
+            PayoutAccount.user_id == owner,
+            PayoutAccount.account_scope == scope,
+            PayoutAccount.status == "rejected",
+        )
         .order_by(
             func.coalesce(PayoutAccount.decided_at, PayoutAccount.created_at).desc(),
             PayoutAccount.id,
@@ -111,7 +117,7 @@ async def agent_accounts(
     owner: uuid.UUID = Depends(current_agent_id),
     session=Depends(get_session),
 ):
-    return await list_accounts(session, owner)
+    return await list_accounts(session, owner, "agent")
 
 
 @router.get("/api/admin/payout-accounts", response_model=PayoutAccountPage)
@@ -119,21 +125,21 @@ async def admin_accounts(
     owner: uuid.UUID = Depends(current_admin_id),
     session=Depends(get_session),
 ):
-    return await list_accounts(session, owner)
+    return await list_accounts(session, owner, "platform")
 
 
 @router.get("/api/agent/payout-accounts/decisions", response_model=PayoutAccountDecisions)
 async def agent_account_decisions(
     owner: uuid.UUID = Depends(current_agent_id), session=Depends(get_session)
 ):
-    return await rejected_accounts(session, owner)
+    return await rejected_accounts(session, owner, "agent")
 
 
 @router.get("/api/admin/payout-accounts/decisions", response_model=PayoutAccountDecisions)
 async def admin_account_decisions(
     owner: uuid.UUID = Depends(current_admin_id), session=Depends(get_session)
 ):
-    return await rejected_accounts(session, owner)
+    return await rejected_accounts(session, owner, "platform")
 
 
 class VerificationBody(BaseModel):
@@ -190,7 +196,7 @@ async def pending_accounts(
     _admin: Identity = Depends(current_admin_identity),
     session=Depends(get_session),
 ):
-    condition = PayoutAccount.status == "pending"
+    condition = pending_accounts_filter()
     total = await session.scalar(select(func.count()).select_from(PayoutAccount).where(condition))
     items = (
         await session.scalars(

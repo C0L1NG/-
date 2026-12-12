@@ -480,9 +480,45 @@ export function AdminTreasury({
               <p className="text-[var(--console-muted)]">
                 {details.claimantName
                   ? t("处理人：") + " " + details.claimantName
-                  : t("尚未领取")}
+                  : isInFlight
+                    ? t("尚未领取")
+                    : details.legacyRecord
+                      ? null
+                      : t("经办信息见操作历史")}
               </p>
             </div>
+            {details.historyMismatch && (
+              <p
+                role="alert"
+                className="rounded-xl bg-[var(--console-raised)] p-4 text-sm text-[var(--negative)]"
+              >
+                {t("提现记录与操作历史不一致，请核对渠道凭据。")}
+              </p>
+            )}
+            {details.legacyRecord && (
+              <p className="text-xs text-[var(--console-muted)]">
+                {t("历史记录 · 无完整操作历史")}
+              </p>
+            )}
+            {!isInFlight && (
+              <div className="space-y-2 break-all text-sm">
+                {details.payoutReference && (
+                  <p>
+                    {t("渠道成功流水号")} · {details.payoutReference}
+                  </p>
+                )}
+                {details.failureReference && (
+                  <p>
+                    {t("已核对的渠道失败凭据")} · {details.failureReference}
+                  </p>
+                )}
+                {details.rejectionReason && (
+                  <p>
+                    {t("驳回原因")} · {details.rejectionReason}
+                  </p>
+                )}
+              </div>
+            )}
             {isInFlight && (
               <p className="rounded-lg bg-[var(--console-raised)] p-4 text-sm">
                 {t("冻结")} {displayAmount(details.frozenBalance)}{" "}

@@ -46,6 +46,7 @@ async def test_restricted_runtime_role_can_settle_refund_and_hold_but_cannot_edi
             "payment_events",
             "refunds",
             "withdrawal_actions",
+            "reconciliation_claims",
         ):
             await connection.exec_driver_sql(f'GRANT INSERT ON "{schema}".{table} TO {role}')
         for table in ("web_login_tickets", "auth_rate_limits"):

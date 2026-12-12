@@ -44,3 +44,38 @@ async def test_expired_poster_token_has_one_retry_and_shared_refresh(recover):
             )
     finally:
         await module.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(503, text="unavailable"),
+        httpx.Response(200, text="invalid"),
+        httpx.Response(200, json=[]),
+        httpx.Response(200, json={"access_token": 123}),
+        httpx.Response(200, json={"access_token": "bad", "expires_in": "invalid"}),
+        httpx.Response(200, json={"access_token": "bad", "expires_in": True}),
+    ],
+)
+async def test_malformed_token_is_not_cached_and_next_poster_recovers(response):
+    replies = iter(
+        [
+            response,
+            httpx.Response(200, json={"access_token": "ok", "expires_in": 7200}),
+            httpx.Response(200, content=b"png", headers={"Content-Type": "image/png"}),
+        ]
+    )
+    module = WechatClient("test", "test")
+    await module.http.aclose()
+    module.http = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: next(replies)))
+    try:
+        with pytest.raises(APIError) as error:
+            await module.get_unlimited_code("r=test", "pages/home/index")
+        assert error.value.status_code == 502 and error.value.code == "WECHAT_TOKEN_UNAVAILABLE"
+        assert await module.get_unlimited_code("r=test", "pages/home/index") == (
+            b"png",
+            "image/png",
+        )
+    finally:
+        await module.close()

@@ -182,11 +182,11 @@ button:disabled {
 .console-command-grid {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
-  gap: 56px;
-  margin-bottom: 8px;
+  gap: 40px;
+  margin-bottom: 16px;
 }
 .console-asset {
-  padding: 20px 0 32px;
+  padding: 4px 0 12px;
   border-radius: 0;
   background: transparent;
   border: 0;
@@ -197,27 +197,27 @@ button:disabled {
 }
 .console-wallet-hero .wallet-available {
   color: var(--console-text);
-  font-size: clamp(38px, 5.2vw, 76px);
+  font-size: clamp(38px, 4vw, 60px);
   font-weight: 500;
   line-height: 1.2;
-  margin-top: 16px;
+  margin-top: 6px;
 }
 .console-wallet-hero .wallet-contents > p:last-child {
   font-size: 12px;
   color: var(--console-muted);
-  margin-top: 18px;
+  margin-top: 10px;
 }
 .console-asset > .exchange-primary {
-  margin-top: 24px;
+  margin-top: 14px;
   border-radius: 999px;
   min-height: 44px;
   font-size: 13px;
 }
 .console-queue {
-  padding: 24px;
+  padding: 16px 24px;
   border-radius: 20px;
   background: var(--console-surface);
-  border: 1px solid var(--console-line);
+  align-self: center;
 }
 .console-queue .queue-heading h2 {
   font-size: 14px;
@@ -232,7 +232,7 @@ button:disabled {
   border-bottom: 1px solid var(--console-line);
   border-radius: 0;
   background: transparent;
-  padding: 11px 0;
+  padding: 7px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -255,23 +255,14 @@ button:disabled {
   margin: 0;
 }
 .queue-clear {
-  padding: 24px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--console-muted);
 }
 .queue-clear strong {
-  display: block;
-  font-size: 16px;
   font-weight: 500;
-  margin: 14px 0 8px;
-}
-.queue-clear p {
-  font-size: 13px;
-  color: var(--console-muted);
-  line-height: 1.6;
-}
-.queue-clear button {
-  margin-top: 18px;
-  font-size: 12px;
-  color: var(--console-text);
 }
 .queue-health-dot {
   display: block;
@@ -279,10 +270,6 @@ button:disabled {
   height: 8px;
   border-radius: 50%;
   background: var(--positive);
-}
-.console-metric p:first-child,
-.console-revenue > div:first-child {
-  font-size: 13px;
 }
 .console-rules {
   color: var(--console-muted);
@@ -292,7 +279,7 @@ button:disabled {
   display: flex;
   justify-content: space-between;
   gap: 15px;
-  padding: 16px 0;
+  padding: 12px 0;
   cursor: pointer;
 }
 .console-rules summary::after {
@@ -307,7 +294,7 @@ button:disabled {
   font-size: 12px;
 }
 .console-audit {
-  padding: 24px 0;
+  padding: 8px 0 24px;
   background: transparent;
 }
 .console-audit h2 {
@@ -405,9 +392,6 @@ button:disabled {
 .console-wallet-hero .wallet-contents > p:last-child {
   max-width: 420px;
 }
-.console-heading {
-  padding-top: 10px;
-}
 .console-heading h1 {
   font-size: 30px;
   font-weight: 450;
@@ -417,12 +401,6 @@ button:disabled {
 }
 .console-topbar > div {
   max-width: 1336px;
-}
-.console-queue {
-  align-self: center;
-}
-.console-audit {
-  margin-top: 12px;
 }
 .console-symbol i {
   background: var(--console-text);
@@ -502,68 +480,41 @@ button:disabled {
 .owner-nav a[aria-current="page"] {
   color: var(--positive);
 }
-.console-command-grid {
-  gap: 40px;
-  margin-bottom: 24px;
-}
-.console-queue {
-  border: 0;
-  border-radius: 28px;
-  padding: 24px 28px;
-}
 .console-metrics {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 3fr);
   gap: 16px;
   padding: 0;
   border: 0;
-  margin-bottom: 16px;
 }
 .console-revenue {
-  padding: 8px 8px 24px;
+  padding: 20px 24px;
   background: var(--console-surface);
-  border-radius: 28px;
-  overflow: hidden;
-}
-.console-revenue > .account-ribbon {
-  border-radius: 22px 22px 0 0;
-  min-height: 56px;
-}
-.console-revenue > p,
-.console-revenue-action {
-  margin-left: 18px;
-  margin-right: 18px;
-}
-.console-revenue > p.financial-number {
-  margin-top: 32px;
-}
-.console-revenue-action {
+  border-radius: 20px;
   display: flex;
-  color: var(--positive);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  flex-direction: column;
+  justify-content: center;
 }
 .console-metrics > div {
   gap: 16px;
 }
 .console-metric {
-  padding: 28px 24px;
+  position: relative;
+  padding: 20px 24px;
   background: var(--console-surface);
-  border: 0;
-  border-radius: 28px;
+  border-radius: 20px;
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
 .console-metric .metric-symbol {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: var(--console-raised);
+  position: absolute;
+  top: 20px;
+  right: 20px;
   color: var(--positive);
-  margin-bottom: 30px;
+}
+.console-metric > p:first-of-type {
+  padding-right: 22px;
 }
 .console-metric p.financial-number {
   font-family: var(--font-sans);

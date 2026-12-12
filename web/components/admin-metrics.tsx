@@ -1,12 +1,6 @@
 "use client";
 import { useWorkspaceLanguage } from "@/lib/workspace-language";
-import {
-  ArrowUpRight,
-  ShieldCheck,
-  ArrowLeftRight,
-  UsersRound,
-  Wallet,
-} from "lucide-react";
+import { ShieldCheck, ArrowLeftRight, UsersRound, Wallet } from "lucide-react";
 import type { AdminOverview } from "@/lib/admin-types";
 import { displayAmount } from "@/lib/money";
 import { Money } from "./money";
@@ -25,9 +19,8 @@ export function AdminMetrics({
   return (
     <section className="console-metrics grid lg:grid-cols-[1fr_2fr]">
       <article className="console-revenue min-w-0 p-5">
-        <div className="account-ribbon">
-          <span>{t("平台收益账户")}</span>
-          <ArrowUpRight size={22} />
+        <div className="text-sm text-[var(--console-muted)]">
+          {t("平台收益账户")}
         </div>
         {overviewLoading && !overview ? (
           <Skeleton className="mt-5 h-14 w-64" />

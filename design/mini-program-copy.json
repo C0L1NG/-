@@ -2,6 +2,7 @@
   "收款核验记录": "Payout account decisions",
   "收款核验记录暂不可用，重试": "Account decisions unavailable. Retry",
   "决定时间未知": "Decision date unavailable",
+  "提交银行卡核验": "Verify bank account",
   "重新提交核验": "Resubmit for verification",
   "输入付款服务提供的新保管凭据。": "Enter a new vault reference from your payout provider.",
   "请输入有效的付款保管凭据。": "Enter a valid payout vault reference.",
@@ -232,5 +233,7 @@
   "驳回原因：": "Reason for rejection",
   "处理凭据：": "Transfer reference",
   "账户存在退款待追偿，请先核对。": "A refund balance must be recovered before you can withdraw.",
-  "没有可用余额可以提现。": "There is no available balance to withdraw."
+  "没有可用余额可以提现。": "There is no available balance to withdraw.",
+  "钱包加载失败，重试": "Wallet unavailable. Retry",
+  "提现记录加载失败，重试": "Withdrawal history unavailable. Retry"
 }

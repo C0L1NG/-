@@ -51,7 +51,7 @@ GRANT INSERT, UPDATE ON users, orders, wallets, platform_wallets,
   payout_accounts, withdrawals, payment_inbox, worker_health,
   reconciliation_cases TO commission_app;
 GRANT INSERT ON commission_logs, platform_commission_logs,
-  wallet_movements, payment_events, refunds, withdrawal_actions TO commission_app;
+  wallet_movements, payment_events, refunds, withdrawal_actions, reconciliation_claims TO commission_app;
 GRANT INSERT, UPDATE, DELETE ON web_login_tickets, auth_rate_limits TO commission_app;
 ```
 
@@ -113,3 +113,24 @@ TEST_DATABASE_URL='postgresql://USER:PASSWORD@localhost:5432/commission_test' \
 ## 多端验收边界
 
 Web 浏览器回归使用受控 API 故障；真实数据库/权限另测。静态展示使用虚构数据，不提交资金操作。两套小程序共享设计变量，但原生组件保留各自平台生命周期。微信登录、扫码首绑、太阳码、保存海报、web-view 与真实转账仍需持有效 AppID/商户配置在开发者工具和真机验收。
+
+### 20261212 收款账户归属与对账交接
+
+升级前备份数据库，暂停旧版写入和恢复任务。按以下查询清点存量收款账户，核对历史提现与渠道核验记录。没有同一所有人唯一资金归属的记录会被保留并退役，通知相关用户重新绑定和核验。历史提现仍引用原收款账户，勿将旧申请改绑新账户。
+
+```sql
+SELECT a.id, a.user_id, a.status, array_agg(DISTINCT w.account_scope) AS scopes
+FROM payout_accounts a LEFT JOIN withdrawals w
+  ON w.account_id = a.id
+GROUP BY a.id HAVING count(DISTINCT w.account_scope) <> 1 OR bool_or(w.user_id <> a.user_id);
+
+-- 单独复核曾跨角色使用的账户及当前角色与历史资金归属不同的账户
+SELECT w.user_id, u.role, w.account_scope, count(*) AS requests, sum(w.amount) AS amount
+FROM withdrawals w JOIN users u ON u.id = w.user_id
+WHERE w.account_scope <> CASE WHEN u.role = 'admin' THEN 'platform' ELSE 'agent' END
+GROUP BY w.user_id, u.role, w.account_scope;
+```
+
+升级到 20261212_finance_scope 后，按上方授权段为运行角色补充 reconciliation_claims 的 SELECT、INSERT 权限。核对 account_scope = 'unassigned' 的账户清单，执行对账并检查结果，再恢复服务。发现异常时保留新表和审计记录，在隔离库中验证备份后再决定恢复方式。
+
+停用经办人前检查 account-status 列出的提现和对账差异。后继管理员在“系统运行与对账”里接手，交接记录写入 reconciliation_claims。发现凭据冲突时按提现单号与渠道核对，保留原始记录，修复后由下一轮对账关闭差异。
