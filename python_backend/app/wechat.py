@@ -1,9 +1,12 @@
 import asyncio
+import json
 import secrets
 import time
 from dataclasses import dataclass
+from io import BytesIO
 
 import httpx
+from PIL import Image
 
 from .errors import APIError
 
@@ -87,17 +90,35 @@ class WechatClient:
     async def get_unlimited_code(self, scene: str, page: str) -> tuple[bytes, str]:
         token = await self._access_token()
         for attempt in range(2):
-            response = await self.http.post(
-                "https://api.weixin.qq.com/wxa/getwxacodeunlimit",
-                params={"access_token": token},
-                json={"scene": scene, "page": page, "width": 430, "check_path": True},
-            )
-            content_type = response.headers.get("content-type", "").split(";", 1)[0]
-            if response.is_success and content_type in {"image/png", "image/jpeg"}:
-                return response.content, content_type
             try:
-                body = response.json()
-            except ValueError:
+                async with self.http.stream(
+                    "POST",
+                    "https://api.weixin.qq.com/wxa/getwxacodeunlimit",
+                    params={"access_token": token},
+                    json={"scene": scene, "page": page, "width": 430, "check_path": True},
+                ) as response:
+                    if response.status_code != 200:
+                        break
+                    content_type = (
+                        response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                    )
+                    raw = bytearray()
+                    async for chunk in response.aiter_bytes(chunk_size=65536):
+                        if len(raw) + len(chunk) > 2 * 1024 * 1024:
+                            raise ValueError
+                        raw.extend(chunk)
+                if content_type in {"image/png", "image/jpeg"}:
+                    fmt = "PNG" if content_type == "image/png" else "JPEG"
+                    await asyncio.to_thread(validate_image, bytes(raw), fmt)
+                    return bytes(raw), content_type
+                body = json.loads(raw)
+            except (
+                httpx.HTTPError,
+                OSError,
+                SyntaxError,
+                ValueError,
+                Image.DecompressionBombError,
+            ):
                 break
             if not isinstance(body, dict) or body.get("errcode") not in (40001, 40014, 42001):
                 break
@@ -108,6 +129,15 @@ class WechatClient:
                     if self._token and self._token[0] == token:
                         self._token = None
         raise APIError(502, "WECHAT_CODE_UNAVAILABLE", "WeChat code generation failed")
+
+
+def validate_image(data, fmt):
+    with Image.open(BytesIO(data), formats=[fmt]) as img:
+        if max(img.size) > 2048 or getattr(img, "is_animated", False):
+            raise ValueError
+        img.verify()
+    with Image.open(BytesIO(data), formats=[fmt]) as img:
+        img.load()
 
 
 def new_referral_code() -> str:

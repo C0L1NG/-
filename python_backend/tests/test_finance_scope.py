@@ -234,6 +234,11 @@ async def test_version_zero_details_preserve_original_evidence(postgres, status)
                 failure_reference="legacy-failure" if status == "rejected" else None,
             )
         )
+        # Reproduce the migration's read-only marker for a pre-audit row.
+        await session.execute(
+            text("INSERT INTO legacy_withdrawals VALUES (:id,:status)"),
+            dict(id=item.id, status=status),
+        )
     async with api(postgres) as client:
         details = (
             await client.get(

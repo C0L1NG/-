@@ -271,6 +271,11 @@ def signed_headers(body, client, secret="b" * 32):
 
 @pytest.mark.asyncio
 async def test_r2_shared_limits_isolate_signed_clients_and_reject_spoofing(postgres):
+    # The limiter uses the database's UTC minute. Avoid crossing a bucket mid-burst.
+    async with postgres() as session:
+        second = float(await session.scalar(text("SELECT EXTRACT(SECOND FROM clock_timestamp())")))
+    if second > 55:
+        await asyncio.sleep(60.05 - second)
     settings = replace(SETTINGS, bff_context_secret="b" * 32)
     apps = [create_app(settings, session_factory=postgres) for _ in range(2)]
     clients = [

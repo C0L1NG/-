@@ -14,6 +14,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import ENUM, JSONB, TIMESTAMP, UUID
@@ -632,4 +633,38 @@ class ReconciliationClaim(Base):
     actor_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
     )
+    created_at: Mapped[datetime] = created_at()
+
+
+class LegacyWithdrawal(Base):
+    __tablename__ = "legacy_withdrawals"
+    withdrawal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("withdrawals.id", ondelete="RESTRICT"), primary_key=True
+    )
+    original_status: Mapped[str] = mapped_column(String(20))
+
+
+class WithdrawalEvidence(Base):
+    __tablename__ = "withdrawal_evidence"
+    __table_args__ = (UniqueConstraint("withdrawal_id", "channel_reference"),)
+    id: Mapped[uuid.UUID] = uuid_id()
+    withdrawal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("withdrawals.id", ondelete="RESTRICT")
+    )
+    actor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    channel_reference: Mapped[str] = mapped_column(String(128))
+    reason: Mapped[str] = mapped_column(String(256))
+    snapshot: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = created_at()
+
+
+class RefundResolution(Base):
+    __tablename__ = "refund_resolutions"
+    inbox_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("payment_inbox.id", ondelete="RESTRICT"), primary_key=True
+    )
+    actor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    owning_order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="RESTRICT"))
+    channel_reference: Mapped[str] = mapped_column(String(128))
+    reason: Mapped[str] = mapped_column(String(256))
     created_at: Mapped[datetime] = created_at()

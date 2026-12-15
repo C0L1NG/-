@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 
 from ..commission import money
 from ..db import get_session
+from ..domains.withdrawal.evidence import inspect_evidence
 from ..errors import APIError
 from ..models import (
     CommissionRole,
@@ -18,6 +19,7 @@ from ..models import (
     Wallet,
     Withdrawal,
     WithdrawalAction,
+    WithdrawalEvidence,
 )
 from ..periods import period_range
 from ..presentation import iso_utc
@@ -37,13 +39,13 @@ from ..security import (
     current_admin_identity,
     current_agent_id,
     current_agent_identity,
+    verify_write_identity,
 )
 from ..withdrawals import (
     has_pending_refund,
     request_withdrawal,
     review_withdrawal,
     take_over_withdrawal,
-    withdrawal_history_matches,
 )
 
 router = APIRouter(tags=["financial lifecycle"])
@@ -350,8 +352,12 @@ async def payout_details(
     ).all()
     review_details = request.url.path.endswith("/payout-review-details")
     in_flight = item.status in {"pending", "processing"}
+    valid, matched, legacy = await inspect_evidence(session, item, [entry for entry, _ in history])
+    consistent = valid and matched
     block_reason = None
-    if in_flight:
+    if not consistent:
+        block_reason = "ACCOUNT_RECONCILIATION_REQUIRED"
+    elif in_flight:
         if await has_pending_refund(session, item.user_id, item.account_scope):
             block_reason = "REFUND_REVIEW_REQUIRED"
         elif wallet.debt_balance > 0:
@@ -362,22 +368,37 @@ async def payout_details(
         "ownerName": owner.display_name or "未命名账户",
         "claimedBy": str(item.claimed_by) if item.claimed_by else None,
         "claimantName": (claimant.display_name or "管理员") if claimant else None,
-        "canReview": item.status == "pending"
-        or (item.status == "processing" and item.claimed_by == admin),
+        "canReview": consistent
+        and (
+            item.status == "pending" or (item.status == "processing" and item.claimed_by == admin)
+        ),
         "version": item.version,
         "debtBalance": money(wallet.debt_balance),
         "frozenBalance": money(wallet.frozen_balance),
         "payoutBlocked": block_reason is not None,
         **(
             {
-                "legacyRecord": not history and item.version == 0 and item.status != "pending",
-                "historyMismatch": not withdrawal_history_matches(
-                    item, [entry for entry, _ in history]
-                ),
+                "legacyRecord": legacy and not history,
+                "historyMismatch": not valid,
+                "movementMismatch": not matched,
+                "channelEvidence": [
+                    {
+                        "channelReference": row.channel_reference,
+                        "reason": row.reason,
+                        "actorId": str(row.actor_id),
+                        "createdAt": iso_utc(row.created_at),
+                    }
+                    for row in await session.scalars(
+                        select(WithdrawalEvidence)
+                        .where(WithdrawalEvidence.withdrawal_id == item.id)
+                        .order_by(WithdrawalEvidence.created_at)
+                    )
+                ],
                 "payoutReference": item.payout_reference,
                 "failureReference": item.failure_reference,
                 "rejectionReason": item.rejection_reason,
-                "canTakeOver": item.status == "processing"
+                "canTakeOver": consistent
+                and item.status == "processing"
                 and claimant is not None
                 and (not claimant.is_active or claimant.role != UserRole.ADMIN),
                 "payoutBlockReason": block_reason,
@@ -412,3 +433,53 @@ async def payout_details(
         "verified": account.verified,
         "status": item.status,
     }
+
+
+class EvidenceBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    channelReference: str = Field(min_length=8, max_length=128)
+    reason: str = Field(min_length=1, max_length=256)
+
+
+@router.post("/api/admin/withdrawals/{withdrawal_id}/evidence")
+async def record_evidence(
+    withdrawal_id: uuid.UUID,
+    body: EvidenceBody,
+    request: Request,
+    admin: Identity = Depends(current_admin_identity),
+) -> dict[str, str]:
+    """Archive an observation; never infer success, release funds or initiate a transfer."""
+    async with request.app.state.session_factory.begin() as session:
+        await verify_write_identity(session, admin)
+        item = await session.get(Withdrawal, withdrawal_id, with_for_update=True)
+        if not item:
+            raise APIError(404, "WITHDRAWAL_NOT_FOUND")
+        existing = await session.scalar(
+            select(WithdrawalEvidence).where(
+                WithdrawalEvidence.withdrawal_id == item.id,
+                WithdrawalEvidence.channel_reference == body.channelReference,
+            )
+        )
+        if existing:
+            if (existing.actor_id, existing.reason) != (admin.user_id, body.reason):
+                raise APIError(409, "EVIDENCE_CONFLICT")
+            return {"id": str(existing.id)}
+        valid, matched, _ = await inspect_evidence(session, item)
+        if valid and matched:
+            raise APIError(409, "WITHDRAWAL_VERSION_CONFLICT")
+        evidence = WithdrawalEvidence(
+            withdrawal_id=item.id,
+            actor_id=admin.user_id,
+            channel_reference=body.channelReference,
+            reason=body.reason,
+            snapshot={
+                **withdrawal_json(item),
+                "accountId": str(item.account_id),
+                "reviewedBy": str(item.reviewed_by) if item.reviewed_by else None,
+                "historyMismatch": not valid,
+                "movementMismatch": not matched,
+            },
+        )
+        session.add(evidence)
+        await session.flush()
+        return {"id": str(evidence.id)}

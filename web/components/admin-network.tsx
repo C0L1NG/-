@@ -235,6 +235,8 @@ export function AdminNetwork({
           <p className="mt-2 text-sm text-[var(--console-muted)]">
             {period === "month" ? t("本月 · UTC") : t("全周期")}{" "}
             {t("· 按平台贡献排序")}
+            <br />
+            {t("团队业绩按出单时归属统计，退款冲减原团队。")}
           </p>
         </div>
         <label className="flex items-center gap-2 rounded-full border border-[var(--console-line)] bg-[var(--console-surface)] px-4 py-2">

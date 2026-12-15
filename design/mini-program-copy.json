@@ -235,5 +235,9 @@
   "账户存在退款待追偿，请先核对。": "A refund balance must be recovered before you can withdraw.",
   "没有可用余额可以提现。": "There is no available balance to withdraw.",
   "钱包加载失败，重试": "Wallet unavailable. Retry",
-  "提现记录加载失败，重试": "Withdrawal history unavailable. Retry"
+  "提现记录加载失败，重试": "Withdrawal history unavailable. Retry",
+  "原申请账户 · 编号尾号": "Original account · ID ending in",
+  "未查到原申请，原账户已不可用。请重新选择收款账户。": "Request not found and original account unavailable. Select a payout account again.",
+  "已验证": "Verified",
+  "待核验": "Pending verification"
 }

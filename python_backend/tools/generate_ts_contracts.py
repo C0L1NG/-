@@ -77,6 +77,7 @@ MODELS = (
     schemas.WithdrawalActionData,
     schemas.PayoutDetails,
     schemas.WithdrawalReviewAction,
+    schemas.ChannelEvidence,
     schemas.PayoutReviewDetails,
     schemas.SessionLogin,
     schemas.LoginTicket,

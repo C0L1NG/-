@@ -1,4 +1,7 @@
 "use client";
+
+import { WithdrawalQueue } from "./withdrawal-queue";
+import { ChannelEvidenceForm } from "./channel-evidence-form";
 import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { useEffect, useState } from "react";
 import { AgentApiError, apiPost, payoutBlockMessages } from "@/lib/api";
@@ -37,13 +40,16 @@ export function AdminTreasury({
   >("start");
   const isInFlight =
     details?.status === "pending" || details?.status === "processing";
-  const actions = details?.canTakeOver
-    ? (["takeover"] as const)
-    : !details?.canReview
-      ? []
-      : details.status === "pending"
-        ? (["start", "reject"] as const)
-        : (["confirm", "reject"] as const);
+  const mismatch = details?.historyMismatch || details?.movementMismatch;
+  const actions = mismatch
+    ? []
+    : details?.canTakeOver
+      ? (["takeover"] as const)
+      : !details?.canReview
+        ? []
+        : details.status === "pending"
+          ? (["start", "reject"] as const)
+          : (["confirm", "reject"] as const);
   const [reference, setReference] = useState(""),
     [reason, setReason] = useState(""),
     [failure, setFailure] = useState("");
@@ -79,6 +85,7 @@ export function AdminTreasury({
           saved === "events")
       )
         setTab(saved);
+      else if (!focus?.nonce) setTab("review");
       const savedStatus = params.get("fundsStatus");
       if (
         !focus?.nonce &&
@@ -88,6 +95,7 @@ export function AdminTreasury({
           savedStatus === "rejected")
       )
         setStatus(savedStatus);
+      else if (!focus?.nonce) setStatus("");
       const savedPage = Number(params.get("fundsPage") || 1);
       if (
         !focus?.nonce &&
@@ -139,6 +147,11 @@ export function AdminTreasury({
         if (!r.ok) throw new Error("提现审核列表暂时不可用");
         const data = await r.json();
         if (controller.signal.aborted) return;
+        const last = Math.max(1, Math.ceil(data.total / 20));
+        if (page > last) {
+          setPage(last);
+          return;
+        }
         setItems(data.items);
         setTotal(data.total);
       })
@@ -269,7 +282,7 @@ export function AdminTreasury({
           onComplete={onComplete}
         />
       ) : tab === "withdraw" ? (
-        <div className="max-w-lg">
+        <div className="merchant-withdrawal">
           <WithdrawalPanel
             scope="admin"
             refreshKey={refreshKey}
@@ -284,6 +297,7 @@ export function AdminTreasury({
         <div className="max-w-lg">
           <PayoutBinding
             provider="bank"
+            refreshKey={refreshKey}
             scope="admin"
             demo={demo}
             onComplete={onComplete}
@@ -330,127 +344,20 @@ export function AdminTreasury({
             ))}
         </div>
       ) : (
-        <>
-          <label className="mb-4 flex flex-wrap items-center gap-3 text-sm text-[var(--console-muted)]">
-            {t("提现状态")}
-            <select
-              aria-label={t("筛选提现状态")}
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value as typeof status);
-                setPage(1);
-              }}
-              className="min-h-11 rounded-full border border-[var(--console-line)] bg-[var(--console-bg)] px-4 text-[var(--console-text)]"
-            >
-              <option value="">{t("全部")}</option>
-              {Object.entries(labels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {t(label)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {error && (
-            <p role="alert" className="mb-4 text-sm text-[var(--negative)]">
-              {t(error)}
-              <button
-                className="ml-3"
-                onClick={() => setRevision((x) => x + 1)}
-              >
-                {t("重试")}
-              </button>
-            </p>
-          )}
-          {loading ? (
-            <p className="text-sm text-[var(--console-muted)]">
-              {t("正在加载…")}
-            </p>
-          ) : (
-            !error && (
-              <>
-                <div className="space-y-3">
-                  {items.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-[var(--console-bg)] p-4"
-                    >
-                      <span>
-                        <strong className="font-mono text-[var(--positive)]">
-                          {displayAmount(item.amount)}
-                        </strong>
-                        <span className="ml-3 text-sm">
-                          {item.accountScope === "platform"
-                            ? t("商户")
-                            : t("代理")}{" "}
-                          · {t(labels[item.status])}
-                        </span>
-                        <span className="mt-1 block font-mono text-xs text-[var(--console-muted)]">
-                          {item.userName || t("未命名账户")} ·{" "}
-                          {item.createdAt.slice(0, 16)}
-                        </span>
-                      </span>
-                      <div className="flex flex-wrap gap-3 text-sm">
-                        <button
-                          disabled={Boolean(busy)}
-                          onClick={() => viewDetails(item)}
-                        >
-                          {t("查看付款账户")}
-                        </button>
-                        {item.status === "pending" && (
-                          <button
-                            disabled={Boolean(busy)}
-                            onClick={() => viewDetails(item, "start")}
-                          >
-                            {t("进入付款处理")}
-                          </button>
-                        )}
-                        {item.status === "processing" && (
-                          <button
-                            disabled={Boolean(busy)}
-                            onClick={() => viewDetails(item, "confirm")}
-                            className="text-[var(--positive)]"
-                          >
-                            {t("核对成功流水")}
-                          </button>
-                        )}
-                        {["pending", "processing"].includes(item.status) && (
-                          <button
-                            disabled={Boolean(busy)}
-                            onClick={() => viewDetails(item, "reject")}
-                          >
-                            {t("驳回 / 确认失败")}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                {!items.length && (
-                  <p className="text-sm text-[var(--console-muted)]">
-                    {t("暂无提现申请")}
-                  </p>
-                )}
-                <div className="mt-4 flex justify-end gap-4 text-sm">
-                  <button
-                    disabled={page === 1}
-                    onClick={() => setPage((x) => x - 1)}
-                  >
-                    {t("上一页")}
-                  </button>
-                  <span>
-                    {page} / {Math.max(1, Math.ceil(total / 20))}
-                  </span>
-                  <button
-                    disabled={page * 20 >= total}
-                    onClick={() => setPage((x) => x + 1)}
-                  >
-                    {t("下一页")}
-                  </button>
-                </div>
-              </>
-            )
-          )}
-        </>
+        <WithdrawalQueue
+          items={items}
+          loading={loading}
+          busy={busy}
+          error={error}
+          status={status}
+          setStatus={setStatus}
+          labels={labels}
+          page={page}
+          setPage={setPage}
+          total={total}
+          retry={() => setRevision((x) => x + 1)}
+          viewDetails={viewDetails}
+        />
       )}
       {details && (
         <Sheet
@@ -495,6 +402,24 @@ export function AdminTreasury({
                 {t("提现记录与操作历史不一致，请核对渠道凭据。")}
               </p>
             )}
+            {details.movementMismatch && (
+              <p role="alert" className="text-sm text-[var(--negative)]">
+                {t("单笔冻结与申请不符，已暂停审核。")}
+              </p>
+            )}
+            {details.channelEvidence?.map((row) => (
+              <p key={row.channelReference} className="break-all text-sm">
+                {t("渠道核查凭据")} · {row.channelReference} · {row.reason}
+                <br />
+                {row.actorId} · {row.createdAt}
+              </p>
+            ))}
+            {mismatch && selected && !demo && (
+              <ChannelEvidenceForm
+                path={`/api/admin/withdrawals/${details.withdrawalId}/evidence`}
+                done={() => void viewDetails(selected)}
+              />
+            )}
             {details.legacyRecord && (
               <p className="text-xs text-[var(--console-muted)]">
                 {t("历史记录 · 无完整操作历史")}
@@ -535,6 +460,7 @@ export function AdminTreasury({
               </p>
             )}
             {isInFlight &&
+              !mismatch &&
               details.canReview &&
               details.status === "processing" &&
               !details.payoutBlocked && (
@@ -557,7 +483,7 @@ export function AdminTreasury({
             <p className="text-sm leading-6 text-[var(--console-muted)]">
               {t("提现单：")}
               {details.withdrawalId}
-              {isInFlight && (
+              {isInFlight && !mismatch && (
                 <>
                   <br />
                   {t(
@@ -566,7 +492,7 @@ export function AdminTreasury({
                 </>
               )}
             </p>
-            {isInFlight && !actions.length && (
+            {isInFlight && !mismatch && !actions.length && (
               <p className="text-sm text-[var(--console-muted)]">
                 {t("该提现由其他管理员处理，请联系当前处理人核查。")}
               </p>

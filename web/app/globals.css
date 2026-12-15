@@ -547,3 +547,73 @@ button:disabled {
     padding: 8px 8px 24px;
   }
 }
+
+.treasury {
+  --warning: #884900;
+}
+.treasury-overview {
+  display: grid;
+  gap: 16px;
+}
+.treasury-overview .owner-wallet > .account-ribbon {
+  display: none;
+}
+.treasury-overview .owner-wallet-body {
+  padding: 8px 12px;
+}
+.treasury-overview .owner-wallet-body .grid {
+  gap: 12px;
+}
+.treasury-overview .console-queue,
+.treasury-overview .owner-wallet {
+  border: 1px solid var(--console-line);
+  border-radius: 16px;
+  align-self: stretch;
+}
+.treasury-overview .console-queue .queue-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+}
+.treasury-overview .console-queue .queue-item {
+  gap: 8px;
+}
+@media (min-width: 1024px) {
+  .treasury-overview {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  }
+  .treasury #funds {
+    padding: 20px;
+  }
+  .treasury #funds [role="dialog"] {
+    margin-left: auto;
+    margin-bottom: 0;
+    max-height: 100dvh;
+    height: 100%;
+    max-width: 490px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .treasury .merchant-withdrawal > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(24px, 4vw, 64px);
+    align-items: start;
+  }
+  .treasury .merchant-withdrawal > div > section {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .treasury .merchant-withdrawal > div > section h3 {
+    font-size: 16px;
+  }
+  .treasury .merchant-withdrawal > div > section article {
+    padding: 18px;
+    font-size: 14px;
+  }
+  .treasury .console-queue .queue-item:nth-last-child(2):nth-child(odd) {
+    border-bottom: 0;
+  }
+}

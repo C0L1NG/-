@@ -25,21 +25,9 @@ async def network_page(session, parent_id, page, page_size, window, query, *, de
             )
         )
     performance, platform_performance, mentor_performance = promoter_performance(window)
-    team_key = func.coalesce(User.parent_id, User.id)
-    team_gmv = (
-        select(team_key.label("owner"), func.sum(performance.c.amount).label("gmv"))
-        .join(performance, performance.c.owner == User.id)
-        .group_by(team_key)
-        .subquery()
-    )
-    team_platform = (
-        select(team_key.label("owner"), func.sum(platform_performance.c.amount).label("amount"))
-        .join(platform_performance, platform_performance.c.owner == User.id)
-        .group_by(team_key)
-        .subquery()
-    )
+    team_gmv, team_platform, _ = promoter_performance(window, by_team=True)
     base = (
-        select(User, Wallet.balance, Wallet.total_earned, team_gmv.c.gmv, team_platform.c.amount)
+        select(User, Wallet.balance, Wallet.total_earned, team_gmv.c.amount, team_platform.c.amount)
         .outerjoin(Wallet, Wallet.user_id == User.id)
         .outerjoin(team_gmv, team_gmv.c.owner == User.id)
         .outerjoin(team_platform, team_platform.c.owner == User.id)

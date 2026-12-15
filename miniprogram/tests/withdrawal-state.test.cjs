@@ -357,3 +357,50 @@ test("an owner with no current bank can submit a fresh reference and cannot dupl
   await page.resubmitBank();
   assert.equal(posts, 1);
 });
+
+test("past rejection does not enable duplicate verification after reopening", async () => {
+  let posts = 0;
+  const page = mount(async (path, options) => {
+    if (options?.method === "POST") posts++;
+    if (path.endsWith("/decisions"))
+      return { items: [{ provider: "bank", reason: "previous" }] };
+    if (path.endsWith("/payout-accounts"))
+      return {
+        items: [
+          { provider: "bank", id: "a", label: "old", verified: true },
+          { provider: "bank", id: "b", label: "new", verified: false },
+        ],
+      };
+    return { items: [], total: 0 };
+  });
+  await page.onShow();
+  assert.equal(page.data.activeBank, "old");
+  assert.equal(page.data.bankAwaiting, true);
+  assert.equal(page.data.pendingBank, "new");
+  page.inputBankReference({ detail: { value: "vault_newbank001" } });
+  await page.resubmitBank();
+  assert.equal(posts, 0);
+});
+test("a retired draft cannot fall back to a replacement or post again", async () => {
+  const storage = new Map([
+    [
+      "agent_withdrawal_intent:qa-user",
+      { idempotencyKey: "key", amount: "10.00", accountId: "old222222" },
+    ],
+  ]);
+  let posts = 0;
+  const page = mount(async (path, options) => {
+    if (options?.method === "POST") posts++;
+    if (path.includes("withdrawal-intents"))
+      throw { statusCode: 404, data: { code: "WITHDRAWAL_INTENT_NOT_FOUND" } };
+    if (path.endsWith("/payout-accounts"))
+      return { items: [{ id: "new111111", label: "new", verified: true }] };
+    return { items: [], total: 0, balance: "100.00" };
+  }, storage);
+  await page.onShow();
+  assert.match(page.data.accountLabel, /222222/);
+  await page.submit();
+  assert.equal(posts, 0);
+  assert.equal(page.data.accountId, "");
+  assert.equal(page.data.recovering, false);
+});

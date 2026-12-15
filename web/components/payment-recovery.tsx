@@ -1,6 +1,7 @@
 "use client";
 import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { useEffect, useState } from "react";
+import { RefundReview } from "./channel-evidence-form";
 import { adminGet } from "@/lib/admin-api";
 import { apiPost } from "@/lib/api";
 import type { PaymentInboxPage } from "@/lib/api-contract.generated";
@@ -44,7 +45,13 @@ export function PaymentRecovery({
       `/api/admin/payment-events?${new URLSearchParams({ page: String(page), pageSize: "20", ...(status ? { status } : {}) })}`,
     )
       .then((result) => {
-        if (active) setData(result);
+        if (!active) return;
+        const last = Math.max(1, Math.ceil(result.total / 20));
+        if (page > last) {
+          setPage(last);
+          return;
+        }
+        setData(result);
       })
       .catch(() => {
         if (active) setError("支付通知暂时不可用");
@@ -126,21 +133,38 @@ export function PaymentRecovery({
             </span>
             <p className="mt-2 break-all font-mono text-xs text-[var(--console-muted)]">
               {item.provider} · {item.eventId}
+              <br />
+              {t("订单编号")} · {item.orderId}
             </p>
             <p className="mt-1 text-xs text-[var(--console-muted)]">
               {t("已尝试")} {item.attempts} {t("次 · 收到于")}{" "}
               {item.createdAt.slice(0, 16)}
             </p>
           </div>
-          {item.status !== "processed" && (
-            <button
-              disabled={Boolean(busy) || demo}
-              onClick={() => retry(item.id)}
-              className="rounded-full bg-[var(--action-bg)] px-4 py-2 text-sm font-bold text-[var(--action-text)] disabled:opacity-40"
-            >
-              {busy === item.id ? t("恢复中…") : t("修复后重试")}
-            </button>
-          )}
+          {!demo &&
+            item.eventType === "refunded" &&
+            (item.lastError === "REFUND_ORDER_CONFLICT" ||
+              item.status === "processed") && (
+              <RefundReview
+                key={item.status}
+                path={`/api/admin/payment-events/${item.id}`}
+                conflict={item.lastError === "REFUND_ORDER_CONFLICT"}
+                done={() => {
+                  setRevision((x) => x + 1);
+                  onComplete?.();
+                }}
+              />
+            )}
+          {item.status !== "processed" &&
+            item.lastError !== "REFUND_ORDER_CONFLICT" && (
+              <button
+                disabled={Boolean(busy) || demo}
+                onClick={() => retry(item.id)}
+                className="rounded-full bg-[var(--action-bg)] px-4 py-2 text-sm font-bold text-[var(--action-text)] disabled:opacity-40"
+              >
+                {busy === item.id ? t("恢复中…") : t("修复后重试")}
+              </button>
+            )}
         </div>
       ))}
       {data && (

@@ -25,6 +25,7 @@ from .models import (
     PlatformCommissionLog,
     PlatformWallet,
     Refund,
+    RefundResolution,
     SettlementStatus,
     Wallet,
 )
@@ -62,6 +63,16 @@ def verify_merchant_signature(secret: str, raw: bytes, timestamp: str, signature
 async def reverse_locked_order(
     session: AsyncSession, order: Order, reference: str, *, posted_at: datetime
 ) -> dict:
+    # Serialize even when two different orders receive the same channel reference.
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
+        {"key": "refund:" + reference},
+    )
+    owner = await session.scalar(
+        select(Refund.order_id).where(Refund.payment_reference == reference)
+    )
+    if owner is not None and owner != order.id:
+        raise APIError(409, "REFUND_ORDER_CONFLICT")
     if order.payment_status == PaymentStatus.REFUNDED:
         prior = await session.scalar(select(Refund).where(Refund.order_id == order.id))
         if prior is None:
@@ -165,6 +176,11 @@ async def accept_payment_notice(notice: PaymentNotice, session_factory) -> dict:
             if inbox:
                 if inbox.payload_hash != payload_hash:
                     raise APIError(409, "PAYMENT_EVENT_CONFLICT")
+                if notice.type == "refunded" and await session.get(RefundResolution, inbox.id):
+                    # Re-delivery must never reinstate a resolved, misdirected hold.
+                    if order and order.payment_status != PaymentStatus.REFUNDED:
+                        order.refund_pending = bool(await pending_refund(session, order))
+                    return {"status": "already_processed", "orderId": str(notice.orderId)}
             else:
                 inbox = PaymentInbox(
                     provider=notice.provider,
@@ -201,6 +217,8 @@ async def process_payment_inbox(
             notice = PaymentNotice.model_validate(inbox.payload)
             if inbox.status == "processed":
                 return {"status": "already_processed", "orderId": str(notice.orderId)}
+            if inbox.last_error == "REFUND_ORDER_CONFLICT" and notice.type == "refunded":
+                raise APIError(409, "REFUND_ORDER_CONFLICT")
             if due_only and (
                 inbox.attempts >= 20 or inbox.next_attempt_at > datetime.now(timezone.utc)
             ):
@@ -216,6 +234,9 @@ async def process_payment_inbox(
                 failure = exc
                 inbox.status = "failed"
                 inbox.last_error = exc.code if isinstance(exc, APIError) else type(exc).__name__
+                if inbox.last_error == "REFUND_ORDER_CONFLICT" and notice.type == "paid":
+                    # A refund received before payment must be resolved on its own inbox entry.
+                    inbox.last_error = "REFUND_REVIEW_REQUIRED"
                 if isinstance(exc, APIError) and exc.code == "INVALID_PAYMENT_REFERENCE":
                     # Preserve invalid evidence for audit, but do not auto-retry it.
                     inbox.attempts = max(inbox.attempts, 20)
@@ -303,6 +324,7 @@ async def retry_payment_inbox(session_factory, limit=100):
                 .where(
                     PaymentInbox.status != "processed",
                     PaymentInbox.attempts < 20,
+                    PaymentInbox.last_error.is_distinct_from("REFUND_ORDER_CONFLICT"),
                     PaymentInbox.next_attempt_at <= datetime.now(timezone.utc),
                 )
                 .order_by(PaymentInbox.next_attempt_at, PaymentInbox.id)

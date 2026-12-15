@@ -26,6 +26,7 @@ type AdminResource =
   | "withdrawal-eligibility"
   | `withdrawal-intents/${string}`
   | "payment-events"
+  | `payment-events/${string}/resolution`
   | "overview"
   | "team-tree"
   | "commission-audit"

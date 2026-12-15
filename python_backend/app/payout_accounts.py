@@ -56,11 +56,12 @@ async def save_payout_account(
                     PayoutAccount.user_id == owner,
                     PayoutAccount.account_scope == scope,
                     PayoutAccount.provider == provider,
-                    PayoutAccount.account_reference == reference,
                     PayoutAccount.status == "pending",
                 )
             )
             if pending:
+                if pending.account_reference != reference:
+                    raise APIError(409, "PAYOUT_ACCOUNT_PENDING")
                 return pending
             account = PayoutAccount(
                 user_id=owner,

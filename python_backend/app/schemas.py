@@ -347,7 +347,16 @@ class WithdrawalReviewAction(WithdrawalActionData):
     previousClaimantId: str | None = None
 
 
+class ChannelEvidence(Contract):
+    channelReference: str
+    reason: str
+    actorId: str
+    createdAt: str
+
+
 class PayoutReviewDetails(PayoutDetails):
+    movementMismatch: bool
+    channelEvidence: list[ChannelEvidence]
     legacyRecord: bool
     historyMismatch: bool
     payoutReference: str | None

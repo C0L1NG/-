@@ -16,7 +16,9 @@ localizedPage(
       bankReference: "",
       bankPending: false,
       bankMessage: "",
-      canResubmitBank: false,
+      bankAwaiting: false,
+      activeBank: "",
+      pendingBank: "",
       items: [],
       openReceipt: "",
       wallet: null,
@@ -64,7 +66,9 @@ localizedPage(
               bankPending: false,
               bankMessage: "",
               bankHistoryFailed: false,
-              canResubmitBank: false,
+              bankAwaiting: false,
+              activeBank: "",
+              pendingBank: "",
               items: [],
               openReceipt: "",
               wallet: null,
@@ -99,6 +103,7 @@ localizedPage(
             this.setData({
               amount: pending.amount,
               accountId: pending.accountId,
+              draftAccountHint: pending.accountId.slice(-6),
               recovering: true,
             });
           }
@@ -134,9 +139,19 @@ localizedPage(
             (this.intent ? null : accounts[0]);
           this.setData({
             accounts,
+            activeBank:
+              accounts.find((x) => x.provider === "bank")?.label || "",
+            pendingBank:
+              result.items.find((x) => x.provider === "bank" && !x.verified)
+                ?.label || "",
+            bankAwaiting: result.items.some(
+              (x) => x.provider === "bank" && !x.verified,
+            ),
             hasBank: result.items.some((item) => item.provider === "bank"),
             accountId: this.intent?.accountId || selected?.id || "",
-            accountLabel: selected?.label || "",
+            accountLabel:
+              selected?.label ||
+              (this.intent ? "••••" + this.intent.accountId.slice(-6) : ""),
             walletFailed: false,
             wallet: {
               ...eligibility,
@@ -176,8 +191,10 @@ localizedPage(
     },
     async resubmitBank() {
       if (
-        (!this.data.canResubmitBank &&
-          (!this.data.wallet || this.data.hasBank)) ||
+        !this.data.wallet ||
+        this.data.walletFailed ||
+        this.data.loading ||
+        this.data.bankAwaiting ||
         this.data.bankPending
       )
         return;
@@ -278,6 +295,29 @@ localizedPage(
       return lookup
         .then((found) => {
           if (found) return found;
+          if (!current()) return null;
+          if (wasRecovering && confirmedMissing) {
+            if (
+              this.data.loading ||
+              this.data.walletFailed ||
+              !this.data.wallet
+            )
+              throw new Error();
+            if (!this.data.accounts.some((x) => x.id === pending.accountId)) {
+              if (!this.clearSavedIntent(storageKey, pending)) return null;
+              this.intent = null;
+              this.setData({
+                recovering: false,
+                amount: "",
+                accountId: "",
+                accountLabel: "",
+                error: translate(
+                  "未查到原申请，原账户已不可用。请重新选择收款账户。",
+                ),
+              });
+              return null;
+            }
+          }
           submitted = true;
           return request("/api/agent/withdrawals", {
             method: "POST",
@@ -285,6 +325,7 @@ localizedPage(
           });
         })
         .then((result) => {
+          if (result === null) return;
           if (!submitted && !matchesWithdrawal(pending, result)) {
             if (current())
               this.setData({
@@ -388,7 +429,6 @@ localizedPage(
           if (!current()) return;
           this.setData({
             rejectedAccounts: items,
-            canResubmitBank: items.some((item) => item.provider === "bank"),
             bankHistoryFailed: false,
           });
         })
@@ -397,7 +437,7 @@ localizedPage(
           const denied = [401, 403].includes(error.statusCode);
           this.setData({
             bankHistoryFailed: !denied,
-            ...(denied ? { rejectedAccounts: [], canResubmitBank: false } : {}),
+            ...(denied ? { rejectedAccounts: [] } : {}),
           });
         });
     },

@@ -1,13 +1,16 @@
 from decimal import Decimal
 
-from sqlalchemy import String, case, cast, exists, func, literal, or_, select, text, union_all
+from sqlalchemy import String, cast, exists, func, literal, or_, select, text, union_all
 from sqlalchemy.orm import aliased
 
 from .commission import calculate_order_commission
+from .domains.refund_conflicts import conflict_detail
+from .domains.withdrawal.reconciliation import _check_withdrawal_states
 from .models import (
     CommissionLog,
     CommissionRole,
     Order,
+    PaymentInbox,
     PaymentStatus,
     PlatformCommissionLog,
     PlatformWallet,
@@ -18,9 +21,7 @@ from .models import (
     Wallet,
     WalletMovement,
     Withdrawal,
-    WithdrawalAction,
 )
-from .withdrawals import withdrawal_history_matches
 
 
 async def reconcile(session_factory, *, with_observed_at=False):
@@ -31,6 +32,7 @@ async def reconcile(session_factory, *, with_observed_at=False):
             await session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
             observed_at = await session.scalar(text("SELECT clock_timestamp()"))
             for check in (
+                _check_refund_conflicts,
                 _check_account_totals,
                 _check_movement_integrity,
                 _check_withdrawal_states,
@@ -39,6 +41,15 @@ async def reconcile(session_factory, *, with_observed_at=False):
             ):
                 discrepancies.extend(await check(session))
     return (observed_at, discrepancies) if with_observed_at else discrepancies
+
+
+async def _check_refund_conflicts(session):
+    rows = await session.execute(
+        select(PaymentInbox.id, PaymentInbox.payload["orderId"].astext).where(
+            PaymentInbox.status == "failed", PaymentInbox.last_error == "REFUND_ORDER_CONFLICT"
+        )
+    )
+    return [conflict_detail(order_id, event_id) for event_id, order_id in rows]
 
 
 async def _check_commission_movements(session):
@@ -257,88 +268,6 @@ async def _check_movement_integrity(session):
     return discrepancies
 
 
-async def _check_withdrawal_states(session):
-    discrepancies = []
-    # Business states must agree with immutable money movements, not only totals.
-    movement = (
-        select(
-            WalletMovement.business_id,
-            WalletMovement.account_key,
-            func.sum(case_kind("withdrawal_hold")).label("held"),
-            func.sum(case_kind("withdrawal_paid")).label("paid"),
-            func.sum(case_kind("withdrawal_release")).label("released"),
-        )
-        .where(WalletMovement.kind.like("withdrawal_%"))
-        .group_by(WalletMovement.business_id, WalletMovement.account_key)
-        .subquery()
-    )
-    statement = (
-        select(Withdrawal, movement.c.held, movement.c.paid, movement.c.released)
-        .outerjoin(
-            movement,
-            (movement.c.business_id == cast(Withdrawal.id, String))
-            & (
-                movement.c.account_key
-                == case(
-                    (Withdrawal.account_scope == "platform", "platform"),
-                    else_=cast(Withdrawal.user_id, String),
-                )
-            ),
-        )
-        .order_by(Withdrawal.id)
-        .execution_options(yield_per=500)
-    )
-    rows = await session.stream(statement)
-    async for batch in rows.partitions(500):
-        ids = [row[0].id for row in batch]
-        actions = await session.scalars(
-            select(WithdrawalAction)
-            .where(WithdrawalAction.withdrawal_id.in_(ids))
-            .order_by(WithdrawalAction.withdrawal_id, WithdrawalAction.version)
-        )
-        histories = {}
-        for action in actions:
-            histories.setdefault(action.withdrawal_id, []).append(action)
-        for withdrawal, held, paid, released in batch:
-            expected = (
-                withdrawal.amount,
-                withdrawal.amount if withdrawal.status == "paid" else Decimal(0),
-                withdrawal.amount if withdrawal.status == "rejected" else Decimal(0),
-            )
-            if tuple(value or Decimal(0) for value in (held, paid, released)) != expected:
-                discrepancies.append(
-                    f"Withdrawal {withdrawal.id}: status differs from hold/paid/release movements"
-                )
-            if withdrawal.status == "processing" and not withdrawal.claimed_by:
-                discrepancies.append(f"Withdrawal {withdrawal.id}: processing has no claimant")
-            if withdrawal.status == "paid" and not withdrawal.payout_reference:
-                discrepancies.append(
-                    f"Withdrawal {withdrawal.id}: paid has no successful channel receipt"
-                )
-            if not withdrawal_history_matches(withdrawal, histories.get(withdrawal.id, [])):
-                discrepancies.append(
-                    f"Withdrawal {withdrawal.id}: immutable history differs from state, claimant or receipt"
-                )
-    wrong_withdrawal_accounts = (
-        await session.scalars(
-            select(WalletMovement.id)
-            .join(Withdrawal, cast(Withdrawal.id, String) == WalletMovement.business_id)
-            .where(
-                WalletMovement.kind.like("withdrawal_%"),
-                WalletMovement.account_key
-                != case(
-                    (Withdrawal.account_scope == "platform", "platform"),
-                    else_=cast(Withdrawal.user_id, String),
-                ),
-            )
-        )
-    ).all()
-    discrepancies.extend(
-        f"Movement {key}: withdrawal uses the wrong account" for key in wrong_withdrawal_accounts
-    )
-    return discrepancies
-
-
 async def _check_order_allocations(session):
     discrepancies = []
     legacy_refunds = (
@@ -491,7 +420,3 @@ async def _check_order_allocations(session):
                         f"Order {order.id}: refund movements differ from original beneficiaries"
                     )
     return discrepancies
-
-
-def case_kind(kind):
-    return case((WalletMovement.kind == kind, WalletMovement.amount), else_=0)

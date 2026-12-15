@@ -13,9 +13,14 @@ from ..models import (
 from ..periods import in_period
 
 
-def promoter_performance(window):
+def promoter_performance(window, *, by_team=False):
+    owner = (
+        func.coalesce(Order.attribution_parent_id, Order.promoter_id)
+        if by_team
+        else Order.promoter_id
+    )
     paid = select(
-        Order.promoter_id.label("owner"),
+        owner.label("owner"),
         Order.total_amount.label("amount"),
         literal(1).label("count"),
     ).where(
@@ -24,7 +29,7 @@ def promoter_performance(window):
     )
     returned = (
         select(
-            Order.promoter_id.label("owner"),
+            owner.label("owner"),
             (-Refund.total_amount).label("amount"),
             literal(0).label("count"),
         )
@@ -43,14 +48,14 @@ def promoter_performance(window):
     )
     original = (
         select(
-            Order.promoter_id.label("owner"),
+            owner.label("owner"),
             PlatformCommissionLog.commission_amount.label("amount"),
         )
         .join(PlatformCommissionLog, PlatformCommissionLog.order_id == Order.id)
         .where(*in_period(PlatformCommissionLog.created_at, window))
     )
     reversal = (
-        select(Order.promoter_id.label("owner"), (-Refund.platform_amount).label("amount"))
+        select(owner.label("owner"), (-Refund.platform_amount).label("amount"))
         .join(Refund, Refund.order_id == Order.id)
         .where(*in_period(Refund.created_at, window))
     )
@@ -61,7 +66,7 @@ def promoter_performance(window):
         .subquery()
     )
     mentor_income = (
-        select(Order.promoter_id.label("owner"), CommissionLog.commission_amount.label("amount"))
+        select(owner.label("owner"), CommissionLog.commission_amount.label("amount"))
         .join(CommissionLog, CommissionLog.order_id == Order.id)
         .where(
             CommissionLog.role_type == CommissionRole.PARENT,
@@ -69,7 +74,7 @@ def promoter_performance(window):
         )
     )
     mentor_return = (
-        select(Order.promoter_id.label("owner"), (-CommissionLog.commission_amount).label("amount"))
+        select(owner.label("owner"), (-CommissionLog.commission_amount).label("amount"))
         .join(CommissionLog, CommissionLog.order_id == Order.id)
         .join(Refund, Refund.order_id == Order.id)
         .where(

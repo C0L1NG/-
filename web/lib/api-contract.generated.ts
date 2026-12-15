@@ -422,6 +422,13 @@ export type WithdrawalReviewAction = {
   previousClaimantId?: string | null;
 };
 
+export type ChannelEvidence = {
+  channelReference: string;
+  reason: string;
+  actorId: string;
+  createdAt: string;
+};
+
 export type PayoutReviewDetails = {
   withdrawalId: string;
   amount: string;
@@ -439,6 +446,8 @@ export type PayoutReviewDetails = {
   frozenBalance: string;
   payoutBlocked: boolean;
   history: WithdrawalReviewAction[];
+  movementMismatch: boolean;
+  channelEvidence: ChannelEvidence[];
   legacyRecord: boolean;
   historyMismatch: boolean;
   payoutReference: string | null;

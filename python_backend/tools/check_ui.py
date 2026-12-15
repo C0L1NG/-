@@ -198,6 +198,8 @@ async def run(browser_name, output):
                         "history": [],
                         "version": 0 if state["review_status"] == "paid" else 1,
                         "legacyRecord": state["review_status"] == "paid",
+                        "movementMismatch": state.get("mismatch", False),
+                        "channelEvidence": state.get("evidence", []),
                         "historyMismatch": False,
                         "payoutReference": "legacy-paid-0001"
                         if state["review_status"] == "paid"
@@ -209,6 +211,41 @@ async def run(browser_name, output):
                         "canReview": state["review_status"] == "processing",
                         "canTakeOver": state["review_status"] == "handoff",
                     }
+                elif path.endswith("/evidence") and request.method == "POST":
+                    state["evidence"] = [
+                        {
+                            **request.post_data_json,
+                            "actorId": account_id,
+                            "createdAt": "2026-12-01T10:00:00Z",
+                        }
+                    ]
+                    value = {"id": account_id}
+                elif path == "/api/admin/payment-events":
+                    value = {
+                        "items": [
+                            {
+                                "id": account_id,
+                                "eventId": "incoming-refund",
+                                "provider": "test",
+                                "eventType": "refunded",
+                                "orderId": "notified-order",
+                                "createdAt": "2026-12-01T10:00:00Z",
+                                "status": "processed" if state.get("resolved") else "failed",
+                                "lastError": None
+                                if state.get("resolved")
+                                else "REFUND_ORDER_CONFLICT",
+                                "attempts": 1,
+                            }
+                        ],
+                        "page": 1,
+                        "pageSize": 20,
+                        "total": 1,
+                    }
+                elif path.endswith("/resolution"):
+                    value = {"owningOrderId": "other-order", "transactionId": "refund-123"}
+                elif path.endswith("/resolve") and request.method == "POST":
+                    state["resolved"] = request.post_data_json
+                    value = {"owningOrderId": "other-order"}
                 elif path.endswith("/withdrawal-eligibility"):
                     value = {**wallet, "blockReason": None, "todayNetEarnings": "23.45"}
                 elif path.endswith("/wallet"):
@@ -235,8 +272,10 @@ async def run(browser_name, output):
                 elif path == "/api/admin/withdrawals":
                     state["withdrawal_reads"] += 1
                     value = {
-                        "items": state["withdrawals"],
-                        "total": len(state["withdrawals"]),
+                        "items": state["withdrawals"]
+                        if params.get("page") != ["2"] or state.get("total") == 21
+                        else [],
+                        "total": state.get("total", len(state["withdrawals"])),
                         "page": 1,
                         "pageSize": 20,
                     }
@@ -330,6 +369,54 @@ async def run(browser_name, output):
                         "createdAt": "2026-12-01T00:00:00Z",
                     }
                 ]
+                state["total"] = 21
+                await page.set_viewport_size({"width": 1440, "height": 900})
+                await page.goto(
+                    base
+                    + "/admin/pc/?view=treasury&fundsTab=review&fundsPage=2&fundsStatus=pending"
+                )
+                await expect(
+                    page.locator("#funds").get_by_text("2 / 2", exact=True)
+                ).to_be_visible()
+                state["total"] = 20
+                await page.get_by_role("button", name="刷新当前页面", exact=True).first.click()
+                await expect(
+                    page.locator("#funds").get_by_text("1 / 1", exact=True)
+                ).to_be_visible()
+                await expect(page.locator("#funds").get_by_text("查看付款账户")).to_be_visible()
+                assert "fundsPage" not in page.url and "fundsStatus=pending" in page.url
+                await page.screenshot(path=str(output / "admin-after.png"), full_page=True)
+                del state["total"]
+                results["withdrawal_queue_shrink_keeps_filter"] = True
+                await page.goto(base + "/admin/pc/?view=treasury&fundsTab=withdraw")
+                amount = page.get_by_label("提现金额", exact=True)
+                await expect(amount).to_be_in_viewport()
+                key = "withdrawal-intent:admin:" + account_id
+                retired = "22222222-2222-4222-8222-222222222222"
+                await page.evaluate(
+                    "([key,id])=>localStorage.setItem(key,JSON.stringify({amount:'5.00',accountId:id,idempotencyKey:'recovered-test-001'}))",
+                    [key, retired],
+                )
+                await page.reload()
+                await expect(amount).to_have_value("5.00")
+                account = page.locator("#funds select").first
+                async with page.expect_response(
+                    lambda r: r.url.endswith("/api/admin/payout-accounts")
+                ):
+                    await page.get_by_role("button", name="刷新当前页面", exact=True).first.click()
+                await expect(account).to_be_disabled()
+                await expect(account).to_have_value(retired)
+                await expect(account.locator("option:checked")).to_contain_text("222222")
+                await expect(page.locator("#funds form .font-mono").first).to_have_css(
+                    "color", "rgb(23, 23, 23)"
+                )
+                await page.screenshot(path=str(output / "admin-draft.png"), full_page=True)
+                await page.get_by_role("button", name="核对上次申请结果", exact=True).click()
+                await expect(account).to_be_enabled()
+                await expect(account).to_have_value("")
+                assert state["posts"] == 0
+                results["retired_draft_lookup_only"] = True
+                results["treasury_amount_visible_and_legible"] = True
                 for width, route in [
                     (390, "/admin/mobile/treasury/"),
                     (1440, "/admin/pc/?view=treasury"),
@@ -357,6 +444,20 @@ async def run(browser_name, output):
                     await payout.get_by_role("button", name="驳回 / 确认失败").click()
                     await expect(payout.get_by_label("已核对的渠道失败凭据")).to_be_visible()
                 results["stale_list_uses_current_payout_state"] = True
+                state["mismatch"] = True
+                await page.reload()
+                await page.get_by_role("button", name="查看付款账户", exact=True).click()
+                await expect(payout.get_by_text("单笔冻结与申请不符", exact=False)).to_be_visible()
+                await expect(payout.get_by_label("渠道成功流水号")).to_have_count(0)
+                await payout.get_by_label("渠道核查凭据").fill("receipt-one")
+                await payout.get_by_label("核查说明").fill("Manual evidence")
+                await payout.get_by_role("checkbox").check()
+                await payout.get_by_role("button", name="保存渠道凭据").click()
+                await expect(payout.get_by_text("Manual evidence", exact=False)).to_be_visible()
+                assert state["posts"] == 0
+                results["inconsistent_hold_only_accepts_evidence"] = True
+                state["mismatch"] = False
+                state["evidence"] = []
                 state["review_status"] = "paid"
                 await page.reload()
                 await page.get_by_role("button", name="查看付款账户", exact=True).click()
@@ -369,6 +470,17 @@ async def run(browser_name, output):
                 await expect(receipt.get_by_text("历史记录 · 无完整操作历史")).to_be_visible()
                 await expect(receipt.get_by_text("legacy-paid-0001", exact=False)).to_be_visible()
                 results["paid_details_are_read_only"] = True
+                await page.goto(base + "/admin/pc/?view=treasury&fundsTab=events")
+                await page.get_by_role("button", name="退款归属冲突 · 核对渠道记录").click()
+                await expect(page.get_by_text("other-order", exact=False)).to_be_visible()
+                await expect(page.get_by_role("button", name="修复后重试")).to_have_count(0)
+                await page.get_by_label("渠道核查凭据").fill("lookup-reference")
+                await page.get_by_label("核查说明").fill("channel checked")
+                await page.get_by_role("checkbox").check()
+                await page.get_by_role("button", name="确认误报并归档").click()
+                await expect(page.get_by_role("button", name="查询误报处置记录")).to_be_visible()
+                assert state["resolved"]["channelReference"] == "lookup-reference"
+                results["refund_conflict_uses_separate_resolution"] = True
                 state["withdrawals"] = []
                 results["payout_owner_contrast_across_desktop_and_mobile"] = True
 

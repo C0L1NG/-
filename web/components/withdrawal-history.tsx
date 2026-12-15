@@ -51,6 +51,11 @@ export function WithdrawalHistory({
         if (!response.ok) throw new Error("提现记录暂时不可用");
         const result = await response.json();
         if (!controller.signal.aborted) {
+          const last = Math.max(1, Math.ceil(result.total / 5));
+          if (page > last) {
+            setPage(last);
+            return;
+          }
           setData(result);
           setAt(new Date().toISOString());
         }
@@ -61,8 +66,8 @@ export function WithdrawalHistory({
     return () => controller.abort();
   }, [scope, page, revision, demoItems, refreshKey]);
   return (
-    <section className="mt-7 border-t border-[var(--agent-line,rgba(255,255,255,.1))] pt-5">
-      <h3 className="text-sm font-bold text-[var(--agent-text,#F5F5F5)]">
+    <section className="mt-7 border-t border-[var(--agent-line,var(--console-line))] pt-5">
+      <h3 className="text-sm font-bold text-[var(--agent-text,var(--console-text))]">
         {scope === "admin" ? t("全平台提现记录") : t("我的提现记录")}
       </h3>
       <RefreshStatus
@@ -74,7 +79,7 @@ export function WithdrawalHistory({
       {error ? (
         <p
           role="alert"
-          className="mt-3 text-xs text-[var(--agent-accent-text,#F5F5F5)]"
+          className="mt-3 text-xs text-[var(--agent-accent-text,var(--console-text))]"
         >
           {t(error)}
           <button type="button" className="ml-2" onClick={refresh}>
@@ -82,7 +87,7 @@ export function WithdrawalHistory({
           </button>
         </p>
       ) : !data ? (
-        <p className="mt-3 text-xs text-[var(--agent-muted,#929292)]">
+        <p className="mt-3 text-xs text-[var(--agent-muted,var(--console-muted))]">
           {t("读取中…")}
         </p>
       ) : (
@@ -91,17 +96,17 @@ export function WithdrawalHistory({
             {data.items.map((item) => (
               <article
                 key={item.id}
-                className="rounded-lg bg-[var(--agent-soft,rgba(255,255,255,.05))] p-3 text-xs"
+                className="rounded-lg bg-[var(--agent-soft,var(--console-raised))] p-3 text-xs"
               >
                 <div className="flex justify-between gap-3">
-                  <strong className="font-mono text-[var(--agent-accent-text,#F5F5F5)]">
+                  <strong className="font-mono text-[var(--agent-accent-text,var(--console-text))]">
                     {displayAmount(item.amount, hidden)}
                   </strong>
-                  <span className="text-[var(--agent-text,#C5C5C5)]">
+                  <span className="text-[var(--agent-text,var(--console-text))]">
                     {t(withdrawalStatus[item.status])}
                   </span>
                 </div>
-                <p className="mt-2 break-all font-mono leading-5 text-[var(--agent-muted,#929292)]">
+                <p className="mt-2 break-all font-mono leading-5 text-[var(--agent-muted,var(--console-muted))]">
                   {item.createdAt.slice(0, 16).replace("T", " ")} UTC
                   <br />
                   {item.id}
@@ -124,12 +129,12 @@ export function WithdrawalHistory({
             ))}
           </div>
           {!data.items.length && (
-            <p className="mt-3 text-xs text-[var(--agent-muted,#929292)]">
+            <p className="mt-3 text-xs text-[var(--agent-muted,var(--console-muted))]">
               {t("暂无提现申请")}
             </p>
           )}
           {data.total > 5 && (
-            <div className="mt-4 flex justify-between text-xs text-[var(--agent-text,#C5C5C5)]">
+            <div className="mt-4 flex justify-between text-xs text-[var(--agent-text,var(--console-text))]">
               <button
                 type="button"
                 disabled={page === 1}

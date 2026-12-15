@@ -568,13 +568,16 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
         )}
         {view === "audit" && auditSection}
         {view === "treasury" && (
-          <div className="space-y-6">
-            <WalletSummary demo={demo} revision={revision} />
-            <AdminOperations
-              demo={demo}
-              refreshKey={revision}
-              onSelect={setTreasuryFocus}
-            />
+          <div className="treasury space-y-4">
+            <div className="treasury-overview">
+              <WalletSummary demo={demo} revision={revision} />
+              <AdminOperations
+                compact
+                demo={demo}
+                refreshKey={revision}
+                onSelect={setTreasuryFocus}
+              />
+            </div>
             <AdminTreasury
               demo={demo}
               focus={treasuryFocus}

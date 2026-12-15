@@ -67,7 +67,8 @@ export function AgentProfile() {
   }, [demo, revision]);
   const accountItems = demo ? demoData.accounts : accounts?.items;
   const accountStatus = (provider: "bank" | "wechat") => {
-    const item = accountItems?.find((value) => value.provider === provider);
+    const items = accountItems?.filter((x) => x.provider === provider);
+    const item = items?.find((x) => !x.verified) ?? items?.[0];
     return accountError
       ? "读取失败"
       : !accountItems
@@ -75,7 +76,9 @@ export function AgentProfile() {
         : item
           ? item.verified
             ? "已验证"
-            : "待核验"
+            : items?.some((x) => x.verified)
+              ? "已验证 · 变更待核验"
+              : "待核验"
           : provider === "bank"
             ? "需付款服务开通"
             : "未关联";

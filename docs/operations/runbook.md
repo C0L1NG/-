@@ -51,7 +51,8 @@ GRANT INSERT, UPDATE ON users, orders, wallets, platform_wallets,
   payout_accounts, withdrawals, payment_inbox, worker_health,
   reconciliation_cases TO commission_app;
 GRANT INSERT ON commission_logs, platform_commission_logs,
-  wallet_movements, payment_events, refunds, withdrawal_actions, reconciliation_claims TO commission_app;
+  wallet_movements, payment_events, refunds, withdrawal_actions, reconciliation_claims,
+  withdrawal_evidence, refund_resolutions TO commission_app;
 GRANT INSERT, UPDATE, DELETE ON web_login_tickets, auth_rate_limits TO commission_app;
 ```
 
@@ -134,3 +135,33 @@ GROUP BY w.user_id, u.role, w.account_scope;
 升级到 20261212_finance_scope 后，按上方授权段为运行角色补充 reconciliation_claims 的 SELECT、INSERT 权限。核对 account_scope = 'unassigned' 的账户清单，执行对账并检查结果，再恢复服务。发现异常时保留新表和审计记录，在隔离库中验证备份后再决定恢复方式。
 
 停用经办人前检查 account-status 列出的提现和对账差异。后继管理员在“系统运行与对账”里接手，交接记录写入 reconciliation_claims。发现凭据冲突时按提现单号与渠道核对，保留原始记录，修复后由下一轮对账关闭差异。
+
+### 20261215 存量账户与资金凭据
+
+升级前暂停写入、支付恢复任务和渠道付款，备份并在隔离库验证恢复。若起始版本早于 20261212，先按上一节清点，再在副本中迁到 20261212_finance_scope。停写期间执行下列只读查询，保存按类型和状态汇总的受影响数量，复核每笔在途单后再决定升级时间。只在受控环境保存明细。
+
+```sql
+WITH affected AS (
+  SELECT a.id,a.provider,a.status
+  FROM payout_accounts a
+  WHERE a.status IN ('active','pending') AND (
+    a.provider='bank' OR NOT EXISTS (
+      SELECT 1 FROM users u
+      WHERE u.id=a.user_id AND u.wechat_open_id=a.account_reference
+        AND a.account_scope=CASE WHEN u.role='admin' THEN 'platform' ELSE 'agent' END
+    )
+  )
+)
+SELECT a.provider,a.status,count(DISTINCT a.id) AS accounts,
+       count(w.id) FILTER (WHERE w.status='pending') AS waiting,
+       count(w.id) FILTER (WHERE w.status='processing') AS processing,
+       coalesce(sum(w.amount) FILTER (WHERE w.status IN ('pending','processing')),0) AS in_flight
+FROM affected a LEFT JOIN withdrawals w ON w.account_id=a.id
+GROUP BY a.provider,a.status;
+```
+
+- 旧库没有独立的银行卡核验身份快照。无论历史申请成功、驳回或从未申请，升级到 `20261215_ledger_guards` 都会停用存量生效及待审银行卡，也会停用身份或角色不符的微信账户。通知受影响用户重新提交保管凭据并核验。旧申请继续引用原账户，严禁把旧单转付到新卡。在途单逐笔核实原主体与渠道状态，未核实前暂停付款。
+- 按本手册重新执行授权。运行角色对 `legacy_withdrawals` 只读，对 `withdrawal_evidence`、`refund_resolutions` 仅有查询和新增权限。升级后重跑清点应无结果。用运行角色进行对账并复核差异，再恢复任务。旧版无流水历史的处理中、已支付与已驳回记录依靠迁移标记识别。
+- 提现单金额、钱包冻结流水或经办历史出现差异时，暂停普通审核。进入提现审核，按申请编号核实渠道结果，记录渠道查询凭据和说明，禁止填写银行卡号或密钥。归档不改余额、不解除冻结、不确认付款。保留原单、操作历史、凭据快照及经办人，转财务人工核查。不得通过重付、清空原字段或覆盖历史消除差异。
+- 支付恢复页的退款归属冲突已停止自动重试。逐笔比对通知订单、实际归属订单、渠道退款流水和原始渠道结果。仅当渠道确认该通知为误报时记录凭据并归档。其余待处理退款继续阻止提现。归档后可查操作者、时间和说明。若归属仍有争议，维持阻断并联系渠道。重新对账，核实平台和相关代理的提现资格。
+- 回退前保持停写。新迁移禁止删除审计证据。用备份在隔离环境还原，核对迁移版本、对账结果以及备份后收到的每笔渠道结果。若已出现新业务或凭据，先完成差异保全与补录方案，禁止直接覆盖生产库。
