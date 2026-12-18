@@ -1,4 +1,6 @@
 "use client";
+import { BalanceArt } from "./finance-art";
+import { DemoTrend } from "./earnings-trend";
 
 import {
   WorkspaceLanguageButton,
@@ -128,7 +130,8 @@ export function AgentHome() {
           <WorkspaceLanguageButton />
         </div>
       </header>
-      <section aria-label={t("可用余额")} className="partner-balance">
+      <section aria-label={t("可用余额")} className="partner-balance vault">
+        <BalanceArt />
         <div className="partner-balance-label">
           <span>{t("可用余额")}</span>
           <button
@@ -155,24 +158,7 @@ export function AgentHome() {
             </strong>
           )}
         </div>
-        <p className="partner-currency">{t("人民币账户")}</p>
-        <div className="mt-5 grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            className="exchange-primary"
-            onClick={() => setWithdrawOpen(true)}
-          >
-            <ArrowDownToLine size={17} />
-            {t("申请提现")}
-          </button>
-          <Link href="/agent/profile/#invite" className="exchange-secondary">
-            <Share2 size={16} />
-            {overview?.currentCommissionRatePercent === 49
-              ? t("邀请资格")
-              : t("分享邀请")}
-          </Link>
-        </div>
-        <div className="account-estimate !mt-4">
+        <div className="account-estimate">
           <span>{t("今日净入账 · UTC")}</span>
           <strong
             className={
@@ -197,16 +183,33 @@ export function AgentHome() {
             )}
           </strong>
         </div>
+        <div className="mt-5 grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            className="exchange-primary"
+            onClick={() => setWithdrawOpen(true)}
+          >
+            <ArrowDownToLine size={17} />
+            {t("申请提现")}
+          </button>
+          <Link href="/agent/profile/#invite" className="exchange-secondary">
+            <Share2 size={16} />
+            {overview?.currentCommissionRatePercent === 49
+              ? t("邀请资格")
+              : t("分享邀请")}
+          </Link>
+        </div>
         {eligibility?.blockReason && (
           <p className="mt-2 text-xs text-[var(--agent-muted)]">
             {t(payoutBlockMessages[eligibility.blockReason])}
           </p>
         )}
       </section>
+      {demo && <DemoTrend ledger={demoData.ledger} hidden={hidden} />}
       <section aria-label={t("最新分润")} className="partner-activity">
-        <div className="flex items-center justify-between pb-2">
+        <div className="flex items-center justify-between">
           <h2 className="text-[18px] font-semibold tracking-tight">
-            {t("交易")}
+            {t("最新分润")}
           </h2>
           <Link
             href="/agent/ledger/"

@@ -53,6 +53,7 @@ export function LedgerRow({
     <button
       type="button"
       onClick={onClick}
+      data-kind={refund ? "refund" : own ? "own" : "team"}
       className="partner-ledger-row flex w-full items-center gap-3 border-b border-[var(--agent-line)] py-4 text-left transition-colors hover:bg-[var(--agent-surface-raised)] focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
     >
       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--agent-soft)] text-[var(--agent-accent-text)]">

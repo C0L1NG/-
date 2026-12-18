@@ -81,7 +81,7 @@ function AuditRow({
     );
   return (
     <>
-      <tr className="border-b border-[var(--console-line)] bg-[var(--console-raised)] transition-colors hover:bg-[var(--console-raised)]">
+      <tr className="border-b border-[var(--console-line)] bg-[var(--console-surface)] transition-colors hover:bg-[var(--console-raised)]">
         <td className="px-5 py-4">
           <button
             type="button"

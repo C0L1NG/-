@@ -228,16 +228,13 @@ export function AgentProfile() {
         className="mt-7 scroll-mt-7 rounded-[28px] border border-transparent bg-[var(--agent-surface)] p-6"
       >
         <div className="flex items-center justify-between">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--agent-accent-text)]">
-            Your invitation
-          </p>
-          <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.06] text-[var(--agent-accent-text)]">
-            <QrCode size={18} />
+          <h2 className="text-xl font-semibold tracking-tight">
+            {t("直属代理邀请")}
+          </h2>
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--agent-soft)] text-[var(--positive)]">
+            <QrCode size={19} />
           </span>
         </div>
-        <h2 className="mt-5 text-[23px] font-extrabold leading-tight tracking-[-0.05em]">
-          {t("直属代理邀请")}
-        </h2>
         <p className="mt-2 text-[13px] leading-6 text-[var(--agent-muted)]">
           {canRecruit
             ? t("邀请链接用于发展直属二级伙伴，获得他们出单利润的 21% 奖励。")
@@ -246,12 +243,12 @@ export function AgentProfile() {
             {t("当前邀请码用于代理入驻，客户购买推广入口尚未开通。")}
           </span>
         </p>
-        <div className="mt-6 rounded-lg border border-[var(--agent-line)] bg-black/10 px-4 py-3.5">
+        <div className="mt-6 rounded-2xl bg-[var(--agent-soft)] px-4 py-3.5">
           <p className="text-xs text-[var(--agent-muted)]">
             {t("我的专属邀请码")}
           </p>
           <p className="mt-1.5 font-mono text-[18px] font-bold tracking-[0.08em] text-[var(--agent-accent-text)]">
-            {referral?.referralCode ?? "加载中…"}
+            {referral?.referralCode ?? t("加载中…")}
           </p>
         </div>
         {canRecruit && (

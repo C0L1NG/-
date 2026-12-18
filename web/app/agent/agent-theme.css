@@ -21,8 +21,8 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--agent-surface);
-  color: var(--agent-text);
+  background: linear-gradient(145deg, #0b5045, #0a302c);
+  color: #f3d69f;
   font-size: 19px;
   font-weight: 600;
   overflow: hidden;
@@ -36,8 +36,8 @@
 }
 .partner-identity strong {
   display: block;
-  font-size: 14px;
-  font-weight: 550;
+  font-size: 17px;
+  font-weight: 620;
 }
 .partner-level {
   display: flex;
@@ -47,31 +47,9 @@
   font-weight: 600;
   color: var(--agent-accent-text);
   background: var(--agent-soft);
-  padding: 10px;
+  padding: 7px 10px;
   border-radius: 999px;
   white-space: nowrap;
-}
-.partner-balance {
-  padding: 0 0 10px;
-  text-align: left;
-}
-.partner-balance-label {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 16px;
-  color: var(--agent-muted);
-}
-.partner-eye {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  color: var(--agent-accent-text);
-}
-.partner-eye:hover {
-  background: var(--agent-soft);
 }
 .partner-amount {
   display: flex;
@@ -86,18 +64,6 @@
   letter-spacing: -0.045em;
   line-height: 1.2;
   min-width: 0;
-}
-.partner-amount .money-cents {
-  font-size: 1em;
-  opacity: 1;
-}
-.partner-currency {
-  font-size: 11px;
-  color: var(--agent-muted);
-  margin: 8px 0 22px;
-}
-.partner-currency > span {
-  margin: 0 6px;
 }
 .partner-shell .exchange-primary,
 .partner-shell .exchange-secondary {
@@ -115,7 +81,7 @@
 .partner-account {
   padding: 8px;
   background: var(--agent-surface);
-  border-radius: 28px;
+  border-radius: 18px;
 }
 .partner-account summary {
   display: flex;
@@ -197,32 +163,93 @@
 .partner-shortcuts > a:hover {
   background: var(--agent-soft);
 }
-.partner-activity {
-  padding: 4px 0 16px;
+.agent-light {
+  --agent-bg: #f3f6f5;
+  --agent-soft: #e2f1eb;
+  --agent-muted: #5d6d68;
+  --agent-line: #e3e9e7;
+  --agent-nav: #ffffffee;
+  --action-bg: #07483e;
 }
-.partner-activity h2 {
-  font-size: 24px;
-  font-weight: 650;
+.agent-dark {
+  --agent-bg: #0c1918;
+  --agent-surface: #142523;
+  --agent-surface-raised: #1d3330;
+  --agent-soft: #193a34;
+  --agent-line: #233d38;
+  --positive: #86e2c5;
+  --agent-accent-text: #86e2c5;
+  --agent-nav: #10211ff5;
+  --action-bg: #97e6cb;
+  --action-text: #062a22;
 }
-.activity-all {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+.partner-balance {
+  padding: 13px 20px 20px;
+}
+.partner-balance-label {
+  display: flex;
+  align-items: center;
+  color: var(--agent-muted);
+  gap: 4px;
+  font-size: 14px;
+}
+.partner-eye {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+}
+.partner-eye:hover {
+  background: #fff2;
+}
+.partner-amount {
+  margin: 0;
+}
+.partner-balance .account-estimate {
+  margin-top: 7px;
+  justify-content: start;
+  gap: 10px;
+}
+.partner-balance .account-estimate strong {
+  font-size: 14px;
   font-weight: 600;
 }
-.partner-activity .partner-ledger-row {
-  padding: 12px 0;
+.partner-balance .exchange-secondary {
+  background: #ffffff16;
+  color: white;
+  border: 1px solid #fff4;
+}
+.partner-activity {
+  padding: 7px 16px;
+  margin: 14px 0;
+}
+.partner-activity h2 {
+  font-weight: 630;
+  font-size: 16px;
+}
+.activity-all {
+  font-size: 12px;
+  font-weight: 550;
 }
 .partner-ledger-row {
-  padding: 20px 0;
-  border-bottom-color: transparent;
+  padding: 14px 0;
+}
+.partner-ledger-row:last-child {
+  border-bottom: 0;
 }
 .partner-ledger-row > span:first-child {
-  background: transparent;
-  border: 1px solid var(--agent-line);
-  border-radius: 50%;
-  color: var(--agent-text);
-  width: 46px;
-  height: 46px;
+  border-radius: 14px;
+  width: 40px;
+  height: 40px;
+}
+.partner-ledger-row[data-kind="team"] > span:first-child {
+  color: #946427;
+  background: #fbefd8;
+}
+.partner-ledger-row[data-kind="refund"] > span:first-child {
+  color: var(--negative);
+  background: color-mix(in srgb, var(--negative) 10%, transparent);
 }
 .partner-ledger-row > span:last-child {
   font-family: var(--font-sans);
@@ -230,38 +257,81 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.partner-nav {
-  bottom: 0;
-  width: 100%;
-  max-width: 430px;
-  border: 0;
-  border-top: 1px solid var(--agent-line);
-  border-radius: 0;
-  padding: 12px 12px max(16px, env(safe-area-inset-bottom));
-  background: var(--agent-nav);
+.partner-activity .partner-ledger-row {
+  gap: 9px;
+  padding: 10px 0;
 }
-.partner-nav a {
-  min-height: 48px;
-  gap: 6px;
-  font-size: 12px;
-}
-.partner-nav a[aria-current="page"] {
-  color: var(--agent-accent-text);
-  background: transparent;
-}
-.partner-nav a svg {
-  width: 25px;
-  height: 25px;
+.partner-activity .partner-ledger-row > span:nth-child(2) > span:nth-child(2) {
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 16px;
 }
 .partner-nav a span {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 11px;
 }
-@media (min-width: 600px) {
-  .partner-phone {
-    margin-top: 24px;
-    margin-bottom: 24px;
-    border-radius: 28px;
-    box-shadow: 0 0 0 1px var(--agent-line);
+@media (max-height: 760px) {
+  .partner-phone main {
+    padding-top: max(9px, env(safe-area-inset-top));
+  }
+  .partner-phone .mobile-meta,
+  .partner-header {
+    margin-bottom: 7px;
+  }
+  .partner-balance {
+    padding: 5px 16px 12px;
+  }
+  .partner-balance .account-estimate {
+    margin-top: 1px;
+  }
+  .partner-balance .grid {
+    margin-top: 10px;
+  }
+  .partner-balance .grid > * {
+    min-height: 42px;
+  }
+  .partner-activity,
+  .partner-phone .earnings-trend {
+    margin-top: 9px;
+  }
+  .partner-phone .earnings-trend {
+    padding: 9px 14px 23px;
+  }
+  .partner-phone .earnings-trend {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 2px;
+  }
+  .partner-phone .trend-header {
+    display: contents;
+  }
+  .partner-phone .trend-header h2 {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .partner-phone .trend-header button {
+    grid-column: 3;
+    grid-row: 1;
+    padding: 5px 8px;
+  }
+  .partner-phone .earnings-trend strong {
+    font-size: 16px;
+    margin-top: 0;
+    text-align: center;
+  }
+  .partner-phone .trend-plot {
+    grid-column: 1/-1;
+  }
+  :lang(en).partner-phone .trend-header svg {
+    display: none;
+  }
+  .partner-phone .trend-plot {
+    min-height: 51px;
+  }
+  .partner-activity {
+    padding: 0 12px;
+  }
+  .partner-activity .partner-ledger-row {
+    padding: 6px 0;
   }
 }

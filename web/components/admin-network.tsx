@@ -14,7 +14,7 @@ import { demoNetworkNodes } from "@/lib/admin-demo-data";
 import { formatMoney } from "@/lib/money";
 
 const card =
-  "rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)]";
+  "rounded-[19px] shadow-[var(--panel-shadow)] border border-[var(--console-line)] bg-[var(--console-surface)]";
 const control =
   "rounded-full border border-[var(--console-line)] px-4 py-2 text-sm text-[var(--console-text)] disabled:opacity-30";
 type SelectedNode = NetworkNode &
@@ -239,7 +239,7 @@ export function AdminNetwork({
             {t("团队业绩按出单时归属统计，退款冲减原团队。")}
           </p>
         </div>
-        <label className="flex items-center gap-2 rounded-full border border-[var(--console-line)] bg-[var(--console-surface)] px-4 py-2">
+        <label className="flex items-center gap-2 rounded-2xl min-h-11 border border-[var(--console-line)] bg-[var(--console-surface)] px-4 py-2 max-sm:w-full">
           <Search size={16} className="text-[var(--console-muted)]" />
           <input
             aria-label={t("搜索一级代理")}
@@ -247,7 +247,7 @@ export function AdminNetwork({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("昵称或邀请码")}
             maxLength={80}
-            className="w-40 bg-transparent text-sm outline-none"
+            className="w-40 max-sm:flex-1 bg-transparent text-sm outline-none"
           />
         </label>
       </div>
@@ -289,7 +289,7 @@ export function AdminNetwork({
               <article key={node.id} className={card}>
                 <div className="p-5">
                   <div className="flex items-center gap-3">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[var(--console-raised)] font-bold text-[var(--positive)]">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--console-soft)] font-bold text-[var(--positive)]">
                       {node.displayName.slice(0, 2)}
                     </span>
                     <button
@@ -331,22 +331,22 @@ export function AdminNetwork({
                       />
                     </button>
                   </div>
-                  <div className="mt-5 grid grid-cols-3 gap-3 text-xs text-[var(--console-muted)]">
+                  <div className="mt-4 grid grid-cols-[1.35fr_1.16fr_.73fr] gap-2 border-t border-[var(--console-line)] pt-4 text-xs text-[var(--console-muted)]">
                     <span>
                       {t("团队 GMV")}
-                      <strong className="mt-2 block break-all font-mono text-sm text-[var(--console-text)]">
+                      <strong className="mt-2 block break-all font-sans tabular-nums tracking-tight text-sm text-[var(--console-text)]">
                         ¥{formatMoney(node.teamGmv)}
                       </strong>
                     </span>
                     <span>
                       {t("平台贡献")}
-                      <strong className="mt-2 block break-all font-mono text-sm text-[var(--positive)]">
+                      <strong className="mt-2 block break-all font-sans tabular-nums tracking-tight text-sm text-[var(--positive)]">
                         ¥{formatMoney(node.teamPlatformContribution)}
                       </strong>
                     </span>
                     <span>
                       {t("直属团队")}
-                      <strong className="mt-2 block font-mono text-sm text-[var(--console-text)]">
+                      <strong className="mt-2 block font-sans tabular-nums text-sm text-[var(--console-text)]">
                         {node.teamSize} {t("人")}
                       </strong>
                     </span>

@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  setWorkspaceLanguage,
+  WorkspaceLanguageButton,
   useWorkspaceLanguage,
 } from "@/lib/workspace-language";
 import Link from "next/link";
@@ -49,7 +49,7 @@ export function AdminMobileShell({
   children: React.ReactNode;
   demo?: boolean;
 }) {
-  const { locale, t } = useWorkspaceLanguage();
+  const { t } = useWorkspaceLanguage();
   const pathname = usePathname();
   const { revision, refresh } = useLiveRefresh(!demo);
   const total = useResource<AdminOverview>(
@@ -106,25 +106,16 @@ export function AdminMobileShell({
       }}
     >
       <div className="min-h-dvh bg-[var(--console-bg)] font-sans text-[var(--console-text)] antialiased">
-        <div className="relative mx-auto min-h-dvh w-full max-w-[430px] overflow-x-hidden bg-[var(--console-bg)]">
+        <div className="owner-phone relative mx-auto min-h-dvh w-full max-w-[430px] overflow-x-hidden bg-[var(--console-bg)]">
           <main className="px-5 pb-[calc(112px+env(safe-area-inset-bottom))] pt-[max(16px,env(safe-area-inset-top))]">
-            <div className="flex justify-end">
-              <button
-                type="button"
-                className="min-h-11 rounded-full px-3 text-xs"
-                onClick={() =>
-                  setWorkspaceLanguage(locale === "en" ? "zh" : "en")
-                }
-              >
-                {locale === "en" ? "中文" : "English"}
-              </button>
+            <div className="mobile-meta">
+              {demo && <span>{t("公开演示 · 虚构数据")}</span>}
+              {(authDenied ||
+                (pathname !== "/admin/mobile" &&
+                  pathname !== "/admin/mobile/")) && (
+                <WorkspaceLanguageButton />
+              )}
             </div>
-            {demo && (
-              <span className="mb-4 flex items-center gap-2 border-b border-[var(--console-line)] pb-3 text-[11px] text-[var(--console-muted)]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--action-bg)]" />
-                {t("公开演示 · 虚构数据")}
-              </span>
-            )}
             {error && (
               <button
                 type="button"

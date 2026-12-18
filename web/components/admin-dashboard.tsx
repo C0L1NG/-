@@ -1,4 +1,6 @@
 "use client";
+import { BalanceArt, Monogram } from "./finance-art";
+import { DemoTrend } from "./earnings-trend";
 import {
   WorkspaceLanguageButton,
   useWorkspaceLanguage,
@@ -354,20 +356,24 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
     <div className="console-app min-h-dvh bg-[var(--console-bg)] text-[var(--console-text)]">
       <header className="console-topbar sticky top-0 z-30 border-b border-[var(--console-line)] bg-[var(--console-bg)]/90 backdrop-blur-md">
         <div className="mx-auto flex min-h-16 max-w-[1680px] items-center justify-between gap-4 px-6 lg:px-10">
-          <div className="flex items-center gap-4">
-            <span className="flex items-center gap-3 text-base font-semibold tracking-[-.03em]">
-              <span className="console-symbol" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-                <i />
-              </span>
-              {t("控制台")}
-            </span>
-            <span className="hidden border-l border-[var(--console-line)] pl-4 text-xs text-[var(--console-muted)] sm:block">
-              {t("平台资金工作台")}
-            </span>
+          <div className="console-brand">
+            <Monogram />
+            {t("平台资金工作台")}
           </div>
+          <nav aria-label={t("老板工作区导航")} className="console-nav">
+            {sections.map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-current={view === id ? "page" : undefined}
+                onClick={() => switchView(id)}
+                className="exchange-tab flex items-center gap-2"
+              >
+                <Icon size={16} />
+                {t(label)}
+              </button>
+            ))}
+          </nav>
           <div className="flex items-center gap-5 text-xs text-[var(--console-muted)]">
             <WorkspaceLanguageButton />
             <Link
@@ -398,20 +404,6 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
         </div>
       </header>
       <div className="console-content mx-auto max-w-[1680px] px-6 pb-10 lg:px-10">
-        <nav aria-label={t("老板工作区导航")} className="console-nav">
-          {sections.map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={view === id ? "page" : undefined}
-              onClick={() => switchView(id)}
-              className="exchange-tab flex items-center gap-2"
-            >
-              <Icon size={16} />
-              {t(label)}
-            </button>
-          ))}
-        </nav>
         <div className="console-heading my-4 flex flex-wrap items-center justify-between gap-4">
           <div>
             {view !== "overview" && (
@@ -457,8 +449,9 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
         )}
         {view === "overview" && (
           <>
-            <div className="console-command-grid">
-              <div className="console-asset">
+            <div className="console-command-grid" data-demo={demo}>
+              <div className="console-asset vault">
+                <BalanceArt />
                 <WalletSummary demo={demo} revision={revision} hero />
                 <button
                   className="exchange-primary"
@@ -468,6 +461,7 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
                   <ArrowUpRight size={16} />
                 </button>
               </div>
+              {demo && <DemoTrend />}
               <AdminOperations
                 demo={demo}
                 refreshKey={revision}

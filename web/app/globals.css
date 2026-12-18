@@ -148,71 +148,6 @@ button:disabled {
   opacity: 0.7;
   letter-spacing: -0.03em;
 }
-.console-app {
-  color: var(--console-text);
-  background: var(--console-bg);
-}
-.console-symbol {
-  display: grid;
-  grid-template-columns: repeat(2, 5px);
-  gap: 3px;
-}
-.console-symbol i {
-  height: 5px;
-  background: var(--positive);
-}
-.console-symbol i:last-child {
-  opacity: 0.4;
-}
-.console-topbar {
-  height: 65px;
-  background: var(--console-bg);
-}
-.console-topbar > div {
-  height: 100%;
-}
-.console-heading h1 {
-  font-size: 28px;
-  font-weight: 550;
-  letter-spacing: -0.05em;
-}
-.console-breadcrumb {
-  margin-bottom: 8px;
-}
-.console-command-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
-  gap: 40px;
-  margin-bottom: 16px;
-}
-.console-asset {
-  padding: 4px 0 12px;
-  border-radius: 0;
-  background: transparent;
-  border: 0;
-}
-.console-wallet-hero .wallet-contents > div {
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-}
-.console-wallet-hero .wallet-available {
-  color: var(--console-text);
-  font-size: clamp(38px, 4vw, 60px);
-  font-weight: 500;
-  line-height: 1.2;
-  margin-top: 6px;
-}
-.console-wallet-hero .wallet-contents > p:last-child {
-  font-size: 12px;
-  color: var(--console-muted);
-  margin-top: 10px;
-}
-.console-asset > .exchange-primary {
-  margin-top: 14px;
-  border-radius: 999px;
-  min-height: 44px;
-  font-size: 13px;
-}
 .console-queue {
   padding: 16px 24px;
   border-radius: 20px;
@@ -293,261 +228,582 @@ button:disabled {
   font-family: var(--font-mono);
   font-size: 12px;
 }
-.console-audit {
-  padding: 8px 0 24px;
-  background: transparent;
+:root {
+  --console-bg: #f3f6f5;
+  --console-raised: #f3f7f6;
+  --console-soft: #e3f2ed;
+  --console-line: #e3e9e7;
+  --console-muted: #596965;
+  --console-dim: #647570;
+  --action-bg: #07483e;
+  --focus: #0e8876;
+  --panel-shadow: 0 3px 8px #143d3305, 0 1px 2px #143d3306;
 }
-.console-audit h2 {
-  font-size: 18px;
-  font-weight: 550;
-  letter-spacing: -0.025em;
+.monogram {
+  width: 40px;
+  flex: none;
 }
-.console-app table th {
-  color: var(--console-muted);
-  font-weight: 400;
-  font-size: 12px;
-}
-.console-app table td {
-  padding-top: 18px;
-  padding-bottom: 18px;
-}
-.console-app footer {
-  color: var(--console-dim);
-}
-.console-nav {
-  display: flex;
-  gap: 24px;
-  border-bottom: 1px solid var(--console-line);
-}
-.console-nav button {
-  display: flex;
+.locale-switch {
+  display: inline-flex;
+  gap: 6px;
   align-items: center;
-  gap: 10px;
+  color: inherit;
 }
-@media (min-width: 1024px) {
-  .console-content {
-    margin: 0 auto;
-    padding: 0 48px 40px;
-    max-width: 1336px;
-  }
-  .console-nav {
-    position: sticky;
-    top: 65px;
-    z-index: 20;
-    background: var(--console-bg);
-    gap: 40px;
-    padding: 6px 0 0;
-    border-bottom: 1px solid var(--console-line);
-  }
-  .console-nav .exchange-tab {
-    padding: 20px 0;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    font-size: 13px;
-    color: var(--console-muted);
-  }
-  .console-nav .exchange-tab svg {
-    display: none;
-  }
-  .console-nav .exchange-tab[aria-current="page"] {
-    color: var(--console-text);
-    border-bottom-color: var(--console-text);
-    font-weight: 550;
-  }
+.locale-switch:hover {
+  background: var(--agent-soft, var(--console-soft));
 }
-@media (max-width: 1023px) {
-  .console-command-grid {
-    grid-template-columns: 1fr;
-  }
-  .console-queue .queue-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 24px;
-  }
-}
-@media (max-width: 640px) {
-  .console-asset {
-    padding: 24px;
-  }
-  .console-nav {
-    gap: 18px;
-    overflow: auto;
-  }
-  .console-rules summary > span {
-    display: none;
-  }
-}
-
-.console-wallet-hero .wallet-contents > div > div:last-child {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-}
-.console-wallet-hero .wallet-contents > div > div:last-child p {
-  margin-top: 0;
-  font-size: 12px;
-  font-weight: 400;
-}
-.console-wallet-hero .wallet-contents > p:last-child {
-  max-width: 420px;
-}
-.console-heading h1 {
-  font-size: 30px;
-  font-weight: 450;
-}
-.console-breadcrumb {
-  letter-spacing: 0.03em;
-}
-.console-topbar > div {
-  max-width: 1336px;
-}
-.console-symbol i {
-  background: var(--console-text);
-}
-
-/* Account surfaces follow the supplied mobile reference across both roles. */
-.account-ribbon {
+.mobile-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  position: relative;
-  min-height: 66px;
-  padding: 18px 20px;
-  background: var(--action-bg);
-  color: var(--action-text);
-  font-size: 16px;
-  font-weight: 650;
+  font-size: 11px;
+  color: var(--agent-muted, var(--console-muted));
+  margin-bottom: 10px;
 }
-.account-ribbon > span:first-child {
+.mobile-meta:empty {
+  display: none;
+}
+.mobile-meta button,
+.owner-header button {
+  margin-left: auto;
+  padding-right: 4px;
+}
+.mobile-meta span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mobile-meta span::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: var(--positive);
+  border-radius: 50%;
+}
+.vault {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  --positive: #b0f2d8;
+  --negative: #ffc2bc;
+  --console-muted: #c4dbd3;
+  --agent-muted: #c4dbd3;
+  background: linear-gradient(112deg, #062f2c 0%, #10524a 64%, #287062);
+  color: #fff;
+  border-radius: 22px;
+  box-shadow:
+    0 7px 16px -7px #052f2c45,
+    inset 0 1px 0 #ffffff20;
+}
+.balance-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+  pointer-events: none;
+}
+.vault::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #083b35 1%, #083b35d9 29%, transparent 74%),
+    linear-gradient(0deg, #062e2a88, transparent 50%);
+}
+.vault .exchange-primary,
+.vault .exchange-secondary {
+  padding: 0 14px;
+  font-weight: 600;
+  font-size: 14px;
+  min-height: 44px;
+}
+.vault .exchange-primary {
+  background: linear-gradient(110deg, #ffedc3, #ecc686);
+  color: #213b32;
+}
+.vault .exchange-secondary {
+  color: #fff;
+  background: #ffffff16;
+  border: 1px solid #fff4;
+  backdrop-filter: blur(7px);
+}
+.vault .money-cents {
+  opacity: 0.91;
+}
+.vault .money-currency {
+  opacity: 0.9;
+  font-weight: 500;
+}
+.earnings-trend,
+.console-queue,
+.console-audit,
+.console-metrics article,
+.owner-day,
+.owner-wallet,
+.partner-activity,
+.partner-account {
+  background: var(--agent-surface, #fff);
+  border-radius: 19px;
+  border: 1px solid var(--agent-line, var(--console-line));
+  box-shadow: var(--panel-shadow);
+  min-width: 0;
+}
+.earnings-trend {
+  padding: 16px 18px 30px;
+  display: flex;
+  flex-direction: column;
+}
+.trend-header,
+.trend-header h2 {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.account-ribbon::after {
-  content: "";
-  position: absolute;
-  width: 52px;
-  height: 19px;
-  border-radius: 0 0 50% 50%;
-  background: var(--action-bg);
-  left: calc(50% - 26px);
-  bottom: -15px;
-}
-.wallet-contents {
-  display: contents;
-}
-.owner-wallet {
-  background: var(--console-surface);
-  border-radius: 28px;
-  padding: 8px;
-}
-.owner-wallet > .account-ribbon {
-  border-radius: 22px 22px 0 0;
-}
-.owner-wallet-body {
-  padding: 30px 16px 18px;
-}
-.owner-wallet-body .wallet-available {
-  color: var(--console-text);
-  font-size: 24px;
-  font-family: var(--font-sans);
-}
-.owner-wallet-body .grid {
-  grid-template-columns: 1fr;
-  gap: 24px;
-}
-.owner-wallet-body .grid > div + div {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-.owner-wallet-body .grid > div + div p {
-  margin-top: 0;
-  font-size: 13px;
-}
-.owner-day {
-  border: 0;
-  padding: 24px;
-  border-radius: 28px;
-  background: var(--console-surface);
-}
-.owner-header {
-  padding-top: 10px;
-}
-.owner-nav a[aria-current="page"] {
-  color: var(--positive);
-}
-.console-metrics {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 3fr);
-  gap: 16px;
-  padding: 0;
-  border: 0;
-}
-.console-revenue {
-  padding: 20px 24px;
-  background: var(--console-surface);
-  border-radius: 20px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-.console-metrics > div {
-  gap: 16px;
-}
-.console-metric {
-  position: relative;
-  padding: 20px 24px;
-  background: var(--console-surface);
-  border-radius: 20px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-.console-metric .metric-symbol {
-  position: absolute;
-  top: 20px;
-  right: 20px;
-  color: var(--positive);
-}
-.console-metric > p:first-of-type {
-  padding-right: 22px;
-}
-.console-metric p.financial-number {
-  font-family: var(--font-sans);
+  font-size: 15px;
   font-weight: 600;
 }
-.console-asset .money-cents {
-  font-size: 1em;
+.trend-header {
+  justify-content: space-between;
+}
+.trend-header svg {
+  color: var(--positive);
+}
+.trend-header button {
+  font-size: 11px;
+  color: var(--positive);
+  background: var(--agent-soft, var(--console-soft));
+  font-weight: 550;
+  border-radius: 9px;
+  padding: 5px 10px;
   opacity: 1;
+}
+.earnings-trend strong {
+  font-size: 24px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  margin-top: 3px;
+}
+.trend-plot {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  flex: 1;
+  min-height: 70px;
+  margin: 4px -4px 0;
+  color: var(--positive);
+}
+.trend-plot svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.trend-plot button {
+  font-size: 10px;
+  width: 9.64%;
+  padding-top: 1px;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  color: var(--agent-muted, var(--console-muted));
+  font-variant-numeric: tabular-nums;
+  bottom: -19px;
+}
+.trend-plot button:before {
+  content: "";
+  position: absolute;
+  inset: -19px -28% 0;
+}
+.trend-plot button[aria-pressed="true"] {
+  color: var(--positive);
+  font-weight: 700;
+}
+.trend-plot i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  background: currentColor;
+  border: 2px solid var(--agent-surface, #fff);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #0d9f8220;
+  pointer-events: none;
+}
+.owner-header,
+.console-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.owner-header {
+  margin-bottom: 16px;
+}
+.owner-header p {
+  font-size: 11px;
+  color: var(--console-muted);
+  margin-top: 3px;
+}
+.owner-balance {
+  padding: 22px 20px 19px;
+}
+.owner-balance .balance-art {
+  transform: translateX(4%);
+}
+.owner-balance h1 span {
+  color: #f4d497;
+  border: 1px solid #f4d49755;
+  border-radius: 8px;
+}
+.owner-balance p.financial-number {
+  margin-top: 6px;
+  letter-spacing: -0.05em;
+}
+.owner-balance p.mt-3 {
+  margin-top: 7px;
+}
+:lang(en).vault .exchange-primary,
+:lang(en).vault .exchange-secondary {
+  font-size: 13px;
+  padding: 0 8px;
+  gap: 6px;
+}
+.console-app .vault .exchange-primary {
+  padding: 0 18px;
+}
+.owner-day,
+.owner-wallet,
+.owner-phone .earnings-trend,
+.partner-phone .earnings-trend {
+  margin-top: 14px;
+}
+.owner-day,
+.owner-wallet {
+  padding: 17px;
+}
+.today-stats {
+  display: grid;
+  grid-template-columns: 1.4fr 0.9fr 1fr;
+  gap: 10px;
+  margin-top: 17px;
+}
+.today-stats > div + div {
+  border-left: 1px solid var(--console-line);
+  padding-left: 12px;
+}
+.today-stats p {
+  font-size: 11px;
+  color: var(--console-muted);
+}
+.today-stats strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.today-stats > div:first-child strong {
+  color: var(--positive);
+  font-size: clamp(14px, 4.25vw, 18px);
+}
+.account-ribbon {
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+.owner-wallet-body .money {
+  font-family: var(--font-sans);
+  white-space: normal;
+}
+.partner-nav,
+.owner-nav {
+  background: var(--agent-nav, #fffffff5);
+  border-color: var(--agent-line, var(--console-line));
+  padding: 9px 10px max(10px, env(safe-area-inset-bottom));
+  box-shadow: 0 -6px 22px #07372b06;
+}
+.partner-nav a,
+.owner-nav a {
+  position: relative;
+  min-height: 46px;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 550;
+}
+.partner-nav a[aria-current],
+.owner-nav a[aria-current] {
+  color: var(--positive);
+  background: transparent;
+}
+.partner-nav a[aria-current]:before,
+.owner-nav a[aria-current]:before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  width: 30px;
+  height: 3px;
+  border-radius: 3px;
+  background: currentColor;
+}
+@media (min-width: 600px) {
+  .partner-phone,
+  .owner-phone {
+    box-shadow: 0 0 48px #0b302e15;
+  }
+}
+.console-app {
+  padding-bottom: 25px;
+}
+.console-topbar {
+  background: #ffffffeb;
+}
+.console-topbar > div,
+.console-content {
+  max-width: 1560px;
+}
+.console-brand {
+  font-size: 17px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.console-brand .monogram {
+  width: 36px;
+}
+.console-topbar > div > div:last-child > span:last-child {
+  background: #0c463e;
+  color: #f3daa9;
+  width: 38px;
+  height: 38px;
+}
+.console-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 2.1vw, 40px);
+  overflow: auto;
+}
+.console-nav .exchange-tab {
+  padding: 23px 0;
+  flex: none;
 }
 .console-nav .exchange-tab[aria-current="page"] {
   color: var(--positive);
-  border-bottom-color: var(--positive);
+  border-bottom-color: currentColor;
 }
-.console-symbol i {
-  background: var(--positive);
+.console-heading {
+  margin: 22px 0 18px;
+}
+.console-heading h1 {
+  font-size: 26px;
+  letter-spacing: -0.03em;
+}
+.console-heading select {
+  background: #fff;
+  border-radius: 12px;
+}
+.console-command-grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: 1.4fr 1fr;
+}
+.console-command-grid[data-demo="true"] {
+  grid-template-columns: 1.18fr 1.16fr 0.9fr;
+}
+.console-asset {
+  min-width: 0;
+  padding: 25px 28px;
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-direction: column;
+  gap: 22px;
+}
+.console-wallet-hero {
+  width: 100%;
+}
+.console-wallet-hero .wallet-contents > div {
+  display: block;
+}
+.console-wallet-hero .wallet-contents > div > div:first-child > p:first-child {
+  font-size: 14px;
+}
+.console-wallet-hero .wallet-available {
+  font-size: clamp(30px, 3.05vw, 48px);
+  line-height: 1.2;
+  color: white;
+}
+.console-wallet-hero .wallet-available .money {
+  white-space: normal;
+}
+.console-wallet-hero .wallet-contents > div > div:last-child {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 13px;
+}
+.console-wallet-hero .wallet-contents > div > div:last-child p {
+  font-size: 13px;
+  margin: 0;
+  font-family: var(--font-sans);
+}
+.console-wallet-hero .wallet-contents > p:last-child {
+  font-size: 11px;
+  margin-top: 4px;
+  max-width: 70%;
+}
+.console-asset > .exchange-primary {
+  padding: 0 20px;
+}
+.console-command-grid .earnings-trend {
+  padding: 22px 24px 40px;
+}
+.console-command-grid .earnings-trend strong {
+  font-size: 29px;
+}
+.console-command-grid .trend-plot {
+  margin-top: 14px;
+}
+.console-command-grid .trend-plot button {
+  font-size: 11px;
+  bottom: -23px;
+}
+.console-queue {
+  align-self: stretch;
+  padding: 21px 22px 14px;
+}
+.console-queue .queue-heading h2 {
+  font-weight: 600;
+  font-size: 16px;
+}
+.console-queue .queue-item {
+  min-height: 44px;
+}
+.console-queue .queue-item strong {
+  background: var(--console-soft);
+  font-size: 13px;
+  color: var(--positive);
+  border-radius: 9px;
+  min-width: 28px;
+  padding: 3px 7px;
+  text-align: center;
+  margin: 0;
+}
+.console-queue .queue-item:first-child strong {
+  background: #faf0dc;
+  color: #936112;
+}
+.console-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 18px;
+}
+.console-metrics > div {
+  display: contents;
+}
+.console-metrics article {
+  position: relative;
+  padding: 20px 22px;
+}
+.metric-symbol {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  width: 36px;
+  height: 36px;
+  position: absolute;
+  right: 17px;
+  top: 16px;
+  background: #e4f3ee;
+  color: var(--positive);
+}
+.console-metric:first-child .metric-symbol {
+  background: #eaf1fb;
+  color: #42699d;
+}
+.console-metric:nth-child(2) .metric-symbol {
+  background: #fbf1de;
+  color: #996c28;
+}
+.console-metric:last-child .metric-symbol {
+  background: #efedfa;
+  color: #7263a0;
+}
+.console-metrics .financial-number {
+  margin-top: 16px;
+  font-weight: 610;
+  font-size: clamp(21px, 1.9vw, 30px);
+}
+.console-metrics article > :last-child {
+  margin-top: 5px;
+}
+.console-rules {
+  border: 0;
+  margin: 2px 4px 6px;
+  color: var(--console-muted);
+  font-size: 13px;
+}
+.console-audit {
+  padding: 21px 24px;
+}
+.console-audit h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.console-app table th {
+  background: var(--console-raised);
+  color: var(--console-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.console-app table td {
+  padding-top: 16px;
+  padding-bottom: 16px;
 }
 .console-app table tbody tr:hover {
-  background: rgba(159, 232, 112, 0.035);
+  background: var(--console-raised);
 }
-@media (max-width: 1023px) {
+@media (max-width: 1150px) {
+  .console-topbar > div {
+    flex-wrap: wrap;
+    padding-top: 12px;
+    row-gap: 0;
+  }
+  .console-nav {
+    order: 3;
+    width: 100%;
+  }
+  .console-nav .exchange-tab {
+    padding: 14px 0;
+  }
+  .console-command-grid[data-demo="true"] {
+    grid-template-columns: 1fr 1fr;
+  }
+  .console-command-grid .console-queue {
+    grid-column: 1/-1;
+  }
   .console-metrics {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 640px) {
-  .console-metrics .console-metric {
-    padding: 24px;
+@media (max-width: 740px) {
+  .console-command-grid,
+  .console-command-grid[data-demo="true"],
+  .console-metrics {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .console-metrics .console-revenue {
-    padding: 8px 8px 24px;
+  .console-brand {
+    font-size: 14px;
+  }
+  .console-topbar > div > div:last-child {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .console-audit {
+    padding: 14px;
   }
 }
-
 .treasury {
   --warning: #884900;
 }

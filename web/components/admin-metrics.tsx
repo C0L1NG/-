@@ -19,6 +19,9 @@ export function AdminMetrics({
   return (
     <section className="console-metrics grid lg:grid-cols-[1fr_2fr]">
       <article className="console-revenue min-w-0 p-5">
+        <span className="metric-symbol">
+          <ShieldCheck size={20} strokeWidth={1.7} />
+        </span>
         <div className="text-sm text-[var(--console-muted)]">
           {t("平台收益账户")}
         </div>
@@ -30,7 +33,6 @@ export function AdminMetrics({
           </p>
         )}
         <p className="mt-3 flex items-center gap-1.5 text-xs text-[var(--console-muted)]">
-          <ShieldCheck size={13} className="text-[var(--positive)]" />
           {t("30% 固定分成 ·")}{" "}
           {period === "all" ? t("累计净收益") : t("本月净收益")}
         </p>

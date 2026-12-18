@@ -1,5 +1,6 @@
 "use client";
 
+import { Globe2 } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 import nativeCopy from "../../design/mini-program-copy.json";
 import webCopy from "./workspace-copy.json";
@@ -59,9 +60,10 @@ export function WorkspaceLanguageButton() {
     <button
       type="button"
       lang={next}
-      className="min-h-11 rounded-full px-3 text-xs font-medium"
+      className="locale-switch min-h-11 rounded-full px-3 text-xs font-medium"
       onClick={() => setWorkspaceLanguage(next)}
     >
+      <Globe2 size={15} />
       {next === "zh" ? "中文" : "English"}
     </button>
   );

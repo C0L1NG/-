@@ -118,15 +118,14 @@ export function AgentShell({
   useEffect(() => {
     const sync = () => {
       try {
-        setHiddenState(
-          window.localStorage.getItem("agent-hide-amounts") !== "false",
-        );
+        const saved = window.localStorage.getItem("agent-hide-amounts");
+        setHiddenState(saved === null ? !demo : saved !== "false");
       } catch {}
     };
     sync();
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-  }, []);
+  }, [demo]);
   const [theme, setThemeState] = useState<"dark" | "light">("light");
   const [toast, setToast] = useState("");
 
@@ -176,18 +175,13 @@ export function AgentShell({
       >
         <div className="partner-phone relative mx-auto min-h-dvh w-full max-w-[430px] overflow-x-hidden bg-[var(--agent-bg)] text-[var(--agent-text)] transition-colors duration-300">
           <main className="px-5 pb-[calc(116px+env(safe-area-inset-bottom))] pt-[max(16px,env(safe-area-inset-top))]">
-            {(authDenied ||
-              (pathname !== "/agent" && pathname !== "/agent/")) && (
-              <div className="mb-2 flex justify-end">
+            <div className="mobile-meta">
+              {demo && <span>{t("公开演示 · 虚构数据")}</span>}
+              {(authDenied ||
+                (pathname !== "/agent" && pathname !== "/agent/")) && (
                 <WorkspaceLanguageButton />
-              </div>
-            )}
-            {demo && (
-              <div className="mb-5 flex items-center gap-2 text-[10px] tracking-wide text-[var(--agent-muted)]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--action-bg)]" />
-                {t("公开演示 · 虚构数据")}
-              </div>
-            )}
+              )}
+            </div>
             {error && (
               <div
                 role="alert"

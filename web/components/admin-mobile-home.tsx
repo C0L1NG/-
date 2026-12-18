@@ -1,5 +1,10 @@
 "use client";
-import { useWorkspaceLanguage } from "@/lib/workspace-language";
+import { BalanceArt, Monogram } from "./finance-art";
+import { DemoTrend } from "./earnings-trend";
+import {
+  WorkspaceLanguageButton,
+  useWorkspaceLanguage,
+} from "@/lib/workspace-language";
 import Link from "next/link";
 import {
   ArrowDownToLine,
@@ -10,6 +15,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Money } from "./money";
 import { displayAmount, formatMoney } from "@/lib/money";
 import { AdminOperations } from "./admin-operations";
 import { WalletSummary } from "./wallet-summary";
@@ -45,20 +51,16 @@ export function AdminMobileHome() {
   }
   return (
     <>
-      <header className="owner-header flex items-center justify-between pb-5">
+      <header className="owner-header">
+        <Monogram />
         <div>
-          <span className="text-lg font-bold tracking-tight">
-            CONSOLE<span className="ml-1 text-[var(--positive)]">▰</span>
-          </span>
-          <p className="mt-1 text-xs text-[var(--console-muted)]">
-            {t("老板总控 · 超级管理员")}
-          </p>
+          <strong>{t("平台资金工作台")}</strong>
+          <p>{t("老板总控 · 超级管理员")}</p>
         </div>
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--console-raised)] text-xs font-semibold">
-          {t("老板")}
-        </span>
+        <WorkspaceLanguageButton />
       </header>
-      <section aria-label={t("平台净收益池")} className="owner-balance py-7">
+      <section aria-label={t("平台净收益池")} className="owner-balance vault">
+        <BalanceArt />
         <h1 className="text-sm font-normal text-[var(--console-muted)]">
           {t("平台净收益")}{" "}
           <span className="ml-2 rounded border border-[var(--console-line)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--console-text)]">
@@ -71,13 +73,10 @@ export function AdminMobileHome() {
           <p
             className="financial-number mt-4 font-sans font-semibold leading-tight"
             style={{
-              fontSize: `clamp(22px, ${Math.min(10.5, 118 / amount.length)}vw, 44px)`,
+              fontSize: `clamp(22px, ${Math.min(10.5, 110 / amount.length)}vw, 44px)`,
             }}
           >
-            <span className="mr-1 text-[.7em] text-[var(--console-muted)]">
-              ¥
-            </span>
-            {amount}
+            <Money value={all?.platformTotalRevenue} />
           </p>
         )}
         <p className="mt-3 flex items-center gap-1.5 text-xs text-[var(--console-muted)]">
@@ -102,6 +101,30 @@ export function AdminMobileHome() {
           </button>
         </div>
       </section>
+      <section className="owner-day">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold">{t("今日运行")}</h2>
+          <span className="text-[11px] text-[var(--console-dim)]">
+            {t("UTC 今日")}
+          </span>
+        </div>
+        <div className="today-stats">
+          {[
+            [
+              t("平台抽成收入"),
+              loading ? "—" : displayAmount(day?.platformTotalRevenue),
+            ],
+            [t("全网成单"), day?.paidOrderCount ?? "—"],
+            [t("活跃出单代理"), day?.activePromoterCount ?? "—"],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <p>{label}</p>
+              <strong>{value}</strong>
+            </div>
+          ))}
+        </div>
+      </section>
+      {demo && <DemoTrend />}
       <WalletSummary demo={demo} revision={revision} />
       <div className="mt-3">
         <RefreshStatus
@@ -111,46 +134,7 @@ export function AdminMobileHome() {
           onRefresh={refresh}
         />
       </div>
-      <section className="owner-day mt-6 py-5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">{t("今日运行")}</h2>
-          <span className="text-[11px] text-[var(--console-dim)]">
-            {t("UTC 今日")}
-          </span>
-        </div>
-        <div className="mt-5">
-          <p className="text-xs text-[var(--console-muted)]">
-            {t("平台抽成收入")}
-          </p>
-          <p className="financial-number mt-2 font-mono text-2xl font-semibold text-[var(--positive)]">
-            {loading ? "—" : displayAmount(day?.platformTotalRevenue)}
-          </p>
-        </div>
-        <div className="mt-5 grid grid-cols-2 divide-x divide-[#292929]">
-          <div>
-            <p className="text-xs text-[var(--console-muted)]">
-              {t("全网成单")}
-            </p>
-            <p className="mt-2 font-mono text-xl">
-              {day?.paidOrderCount ?? "—"}
-              <span className="ml-2 text-xs text-[var(--console-muted)]">
-                {t("笔")}
-              </span>
-            </p>
-          </div>
-          <div className="pl-5">
-            <p className="text-xs text-[var(--console-muted)]">
-              {t("活跃出单代理")}
-            </p>
-            <p className="mt-2 font-mono text-xl">
-              {day?.activePromoterCount ?? "—"}
-              <span className="ml-2 text-xs text-[var(--console-muted)]">
-                {t("人")}
-              </span>
-            </p>
-          </div>
-        </div>
-      </section>
+
       <div className="mt-6">
         <AdminOperations
           demo={demo}
