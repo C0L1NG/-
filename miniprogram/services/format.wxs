@@ -1,0 +1,30 @@
+// Group the original decimal string without converting money to Number.
+function amount(value) {
+  if (value === undefined || value === null || value === "") return "—";
+  var raw = "" + value;
+  var negative = raw.charAt(0) === "-";
+  var parts = (negative ? raw.slice(1) : raw).split(".");
+  var digits = parts[0];
+  var groups = "";
+  while (digits.length > 3) {
+    groups = "," + digits.slice(-3) + groups;
+    digits = digits.slice(0, digits.length - 3);
+  }
+  return (
+    (negative ? "−" : "") +
+    digits +
+    groups +
+    (parts.length > 1 ? "." + parts[1] : "")
+  );
+}
+
+function brief(date) {
+  if (!date) return "—";
+  return date.slice(5, 10) + " " + date.slice(11, 16) + " UTC";
+}
+
+function initial(name) {
+  return name ? name.slice(0, 1) : "";
+}
+
+module.exports = { amount: amount, brief: brief, initial: initial };

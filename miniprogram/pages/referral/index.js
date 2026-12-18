@@ -94,11 +94,11 @@ localizedPage(
         canvas.height = Math.round(height * density);
         const ctx = canvas.getContext("2d");
         ctx.scale(canvas.width / 600, canvas.height / 900);
-        ctx.fillStyle = colors.bg;
+        ctx.fillStyle = colors.surface;
         ctx.fillRect(0, 0, 600, 900);
-        ctx.fillStyle = colors["blue-soft"];
+        ctx.fillStyle = colors.primary;
         ctx.fillRect(0, 0, 600, 275);
-        ctx.fillStyle = colors.ink;
+        ctx.fillStyle = colors.gold;
         ctx.font = "bold 46px sans-serif";
         ctx.fillText(
           this.data.language === "en" ? "Join my team" : "加入我的团队",
@@ -106,6 +106,7 @@ localizedPage(
           145,
           496,
         );
+        ctx.fillStyle = colors.surface;
         ctx.font = "26px sans-serif";
         ctx.fillText(
           this.data.language === "en"

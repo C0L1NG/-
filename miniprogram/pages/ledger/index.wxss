@@ -1,1 +1,3 @@
-/* Uses the shared dark design system. */
+.tabs .pill {font-size:23rpx;padding:14rpx 18rpx}
+.activity .mono {font-size:21rpx}
+.activity .gain {max-width:38%}

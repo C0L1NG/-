@@ -1,1 +1,2 @@
-.avatar{overflow:hidden;white-space:nowrap;font-size:20rpx}
+.avatar {background:var(--raised);color:var(--gain)}
+.activity-main .strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

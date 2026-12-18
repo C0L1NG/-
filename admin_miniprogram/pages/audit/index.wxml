@@ -1,22 +1,36 @@
+<wxs module="fmt" src="../../services/format.wxs"/>
 <view class="page">
-  <view class="locale-row"><button class="locale-toggle" bindtap="toggleLanguage">{{copy.languageButton}}</button></view>
-
+  <view class="locale-row">
+    <view class="title">{{copy['分润审计']}}</view>
+    <button class="locale-toggle" bindtap="toggleLanguage"><image src="/assets/globe.png"/>{{copy.languageButton}}</button>
+  </view>
   <view wx:if="{{updatedAt}}" class="muted small">{{copy['更新于']}} {{updatedAt}}</view>
-  <view class="title">{{copy['分润审计']}}</view>
-  <view class="card">
+  <view class="card filters">
     <input class="input" maxlength="80" placeholder="{{copy['搜索订单号或代理商']}}" value="{{search}}" bindinput="inputSearch" confirm-type="search" bindconfirm="apply"/>
     <view class="tabs">
       <picker mode="date" value="{{from}}" bindchange="selectFrom"><view class="pill">{{from || copy['开始日期']}}</view></picker>
       <picker mode="date" value="{{to}}" bindchange="selectTo"><view class="pill">{{to || copy['结束日期']}}</view></picker>
     </view>
     <view class="muted small">{{copy['日期按协调世界时计算，包含结束当天。']}}</view>
-    <view class="tabs"><button class="button" bindtap="apply">{{copy['查询']}}</button><button class="secondary" bindtap="clear">{{copy['清除筛选']}}</button></view>
+    <view class="tabs"><button class="button" bindtap="apply">{{copy['查询']}}</button><button class="secondary" bindtap="clear">{{copy['清除筛选']}}</button>
+    </view>
   </view>
   <view class="card" wx:for="{{items}}" wx:key="id">
     <view bindtap="toggle" data-id="{{item.id}}">
-      <view class="strong mono">{{item.orderNo}}</view>
-      <view class="menu">{{copy['利润池']}} <text class="mono">¥{{item.profitAmount}}</text></view>
-      <view class="muted small">{{status[item.settlementStatus] || item.settlementStatus}} · {{item.activityAt || item.createdAt}}</view>
+      <view class="order">
+        <view class="icon"><image src="/assets/order.png"/>
+        </view>
+        <view class="activity-main">
+          <view class="mono">{{item.orderNo}}</view>
+          <view class="muted small">{{fmt.brief(item.activityAt || item.createdAt)}}</view>
+        </view>
+        <view class="badge {{item.settlementStatus === 'REVERSED' ? 'refund-amount' : ''}}">{{status[item.settlementStatus] || item.settlementStatus}}</view>
+      </view>
+      <view class="split">
+        <view class="activity-main"><view class="muted">{{copy['利润池']}}</view><view class="value">¥{{fmt.amount(item.profitAmount)}}</view>
+        </view>
+        <text class="gain small">{{open === item.id ? copy['收起'] + ' ↑' : copy['查看分账'] + ' ↓'}}</text>
+      </view>
     </view>
     <view wx:if="{{open === item.id}}" class="children">
       <view class="strong">{{copy['所选期间变动']}}</view>
@@ -31,14 +45,20 @@
             <text wx:elif="{{role === 'platform' && item.platform}}"> · {{item.platform.ratePercent}}%</text>
           </view>
           <view class="audit-amounts">
-            <view><view class="muted small">{{copy['当期入账']}}</view><text class="mono">¥{{item.periodCredit[role]}}</text></view>
-            <view><view class="muted small">{{copy['当期冲正']}}</view><text class="mono">¥{{item.periodReversal[role]}}</text></view>
-            <view><view class="muted small">{{copy['当期净额']}}</view><text class="mono">¥{{item.periodNet[role]}}</text></view>
+            <view><view class="muted small">{{copy['当期入账']}}</view><text class="mono">¥{{item.periodCredit[role]}}</text>
+            </view>
+            <view><view class="muted small">{{copy['当期冲正']}}</view><text class="mono">¥{{item.periodReversal[role]}}</text>
+            </view>
+            <view><view class="muted small">{{copy['当期净额']}}</view><text class="mono">¥{{item.periodNet[role]}}</text>
+            </view>
           </view>
           <view class="audit-lifetime muted small">
-            <view>{{copy['原始分配']}} <text class="mono">¥{{(role === 'platform' ? item.platform.amount : role === 'promoter' ? item.promoterCommission.amount : item.mentorCommission.amount) || '0.00'}}</text></view>
-            <view wx:if="{{item.reversal}}">{{copy['退款冲正']}} <text class="mono">¥{{item.reversal[role]}}</text></view>
-            <view>{{copy['整单净额']}} <text class="mono">¥{{item.net[role]}}</text></view>
+            <view>{{copy['原始分配']}} <text class="mono">¥{{(role === 'platform' ? item.platform.amount : role === 'promoter' ? item.promoterCommission.amount : item.mentorCommission.amount) || '0.00'}}</text>
+            </view>
+            <view wx:if="{{item.reversal}}">{{copy['退款冲正']}} <text class="mono">¥{{item.reversal[role]}}</text>
+            </view>
+            <view>{{copy['整单净额']}} <text class="mono">¥{{item.net[role]}}</text>
+            </view>
           </view>
         </view>
       </block>

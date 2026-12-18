@@ -1,13 +1,72 @@
+<wxs module="fmt" src="../../services/format.wxs"/>
 <view class="page">
-
-<view class="identity"><view class="avatar"><image wx:if="{{overview.avatarUrl}}" src="{{overview.avatarUrl}}"/><text wx:else>{{copy['合伙']}}</text></view><view class="activity-main"><view class="strong">{{overview.displayName === '代理伙伴' ? copy['代理伙伴'] : overview.displayName || copy['代理伙伴']}}</view></view><view wx:if="{{overview}}" class="pill small">{{overview.currentCommissionRatePercent === 49 ? copy['二级合伙人'] : copy['一级合伙人']}}</view><button class="locale-toggle" bindtap="toggleLanguage">{{copy.languageButton}}</button></view>
-
-<view wx:if="{{error}}" class="card error" bindtap="retry">{{error}} {{copy['· 点击重试']}}</view><button wx:if="{{pendingReferral && error}}" class="secondary spaced" bindtap="abandonReferral">{{copy['不使用此邀请']}}</button><view wx:if="{{loading && !overview}}" class="card skeleton">{{copy['正在加载账户…']}}</view><block>
-<view wx:if="{{overview}}" class="hero"><view class="muted">{{copy['可用余额']}}</view><view class="balance" bindtap="toggleBalance">¥ {{hidden ? '••••••' : overview.balance}} <text class="eye">{{hidden ? copy['显示'] : copy['隐藏']}}</text></view><view class="actions"><button class="button" bindtap="openSettlement">{{copy['申请提现']}}</button><button wx:if="{{overview.currentCommissionRatePercent === 70}}" class="secondary" bindtap="openPoster">{{copy['邀请伙伴']}}</button></view></view>
-<view wx:if="{{wallet}}" class="home-posted">
-  <view class="menu">{{copy['今日净入账 · UTC']}} <text class="gain mono">{{hidden ? '¥••••' : wallet.todayNetDisplay}}</text></view>
-  <view wx:if="{{wallet.blockReason}}" class="muted small">{{copy[wallet.blockMessage]}}</view>
+  <view class="identity">
+    <view class="avatar">
+      <image wx:if="{{overview.avatarUrl}}" src="{{overview.avatarUrl}}" mode="aspectFill"/>
+      <text wx:elif="{{overview.displayName && overview.displayName !== '代理伙伴'}}">{{fmt.initial(overview.displayName)}}</text>
+      <image wx:else src="/assets/mark.png"/>
+    </view>
+    <view class="activity-main">
+      <view class="muted small">{{copy['个人账户']}}</view>
+      <view class="strong">{{overview.displayName === '代理伙伴' ? copy['代理伙伴'] : overview.displayName || copy['代理伙伴']}}</view>
+    </view>
+    <view wx:if="{{overview}}" class="badge">{{overview.currentCommissionRatePercent === 49 ? copy['二级合伙人'] : copy['一级合伙人']}}</view>
+    <button class="locale-toggle" bindtap="toggleLanguage"><image src="/assets/globe.png"/>{{copy.languageButton}}</button>
+  </view>
+  <view wx:if="{{error}}" class="card error" bindtap="retry">{{error}} {{copy['· 点击重试']}}</view>
+  <button wx:if="{{pendingReferral && error}}" class="secondary spaced" bindtap="abandonReferral">{{copy['不使用此邀请']}}</button>
+  <view wx:if="{{loading && !overview}}" class="card skeleton">{{copy['正在加载账户…']}}</view>
+  <view wx:if="{{overview}}" class="hero">
+    <image src="/assets/vault.png" class="engraving" aria-hidden="true"/>
+    <view class="vault-body">
+      <view bindtap="toggleBalance" aria-role="button" aria-label="{{hidden ? copy['显示'] : copy['隐藏']}}">
+        <view class="vault-label">{{copy['可用余额']}}<image class="eye" src="{{hidden ? '/assets/hidden.png' : '/assets/eye.png'}}"/>
+        </view>
+        <view class="balance {{!hidden && overview.balance.length > 13 ? 'long' : !hidden && overview.balance.length > 9 ? 'compact' : ''}}"><text class="currency">¥</text>{{hidden ? '••••••' : fmt.amount(overview.balance)}}</view>
+      </view>
+      <view wx:if="{{wallet}}" class="inline estimate">
+        <text class="muted">{{copy['今日净入账 · UTC']}}</text>
+        <text class="gain">{{hidden ? '¥••••' : wallet.todayNetDisplay}}</text>
+      </view>
+      <view class="actions">
+        <button class="button" bindtap="openSettlement"><image class="mini-icon" src="/assets/withdraw.png"/>{{copy['申请提现']}}</button>
+        <button wx:if="{{overview.currentCommissionRatePercent === 70}}" class="secondary" bindtap="openPoster"><image class="mini-icon" src="/assets/share.png"/>{{copy['邀请伙伴']}}</button>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{wallet.blockReason}}" class="error">{{copy[wallet.blockMessage]}}</view>
+  <view wx:if="{{overview}}" class="card bento summary">
+    <view><view class="muted">{{copy['历史净收益 · CNY']}}</view><view class="value">¥{{hidden ? '••••' : fmt.amount(overview.totalEarned)}}</view>
+    </view>
+    <view><view class="muted">{{copy['今日预计 · UTC']}}</view><view class="value gain">¥{{hidden ? '••••' : fmt.amount(overview.todayEstimatedEarnings)}}</view>
+    </view>
+  </view>
+  <view class="card recent">
+    <view class="section-head">
+      <view class="strong">{{copy['最新分润']}}</view>
+      <view class="gain small" bindtap="openLedger">{{copy['查看全部 →']}}</view>
+    </view>
+    <view wx:for="{{items}}" wx:key="id" class="activity" bindtap="openLedger">
+      <view class="icon {{item.entryType === 'refund' ? 'refund' : item.roleType === 'PARENT' ? 'team' : ''}}">
+        <image src="{{item.entryType === 'refund' ? '/assets/refund.png' : item.roleType === 'PROMOTER' ? '/assets/bag.png' : '/assets/partners.png'}}"/>
+      </view>
+      <view class="activity-main">
+        <view class="strong">{{item.entryType === 'refund' ? copy['退款冲正'] : item.roleType === 'PROMOTER' ? copy['自己出单'] : copy['团队奖励']}}</view>
+        <view class="muted small">{{item.ratePercent}}% · {{fmt.brief(item.settledAt)}}</view>
+      </view>
+      <view class="gain {{item.entryType === 'refund' ? 'refund-amount' : item.settlementStatus === 'REVERSED' ? 'reversed-amount' : ''}}">{{item.entryType === 'refund' ? '−¥' : item.settlementStatus === 'REVERSED' ? copy['原 ¥'] : '+¥'}}{{hidden ? '••••' : fmt.amount(item.displayAmount)}}</view>
+    </view>
+    <view wx:if="{{!items.length}}" class="empty">{{activityError || (loading ? copy['正在加载流水…'] : copy['尚无已入账分润'])}}</view>
+  </view>
+  <view wx:if="{{overview}}" class="account-card">
+    <button class="account-toggle" bindtap="toggleAccount" aria-expanded="{{accountOpen}}">{{copy['你的佣金账户']}} <text>{{accountOpen ? '−' : '+'}}</text></button>
+    <view wx:if="{{accountOpen}}" class="account-body">
+      <view wx:if="{{wallet}}" class="menu">{{copy['冻结与待处理']}} <text>¥{{hidden ? '••••' : fmt.amount(wallet.frozenBalance)}}</text>
+      </view>
+      <view wx:if="{{items.length}}" class="menu">{{copy['最近变动']}} <text>{{items[0].entryType === 'refund' ? '−¥' : '+¥'}}{{hidden ? '••••' : fmt.amount(items[0].displayAmount)}}</text>
+      </view>
+      <view class="muted small">{{copy['更新于']}} {{updatedAt}}</view>
+      <button class="secondary spaced" bindtap="openLedger">{{copy['账户明细 →']}}</button>
+    </view>
+  </view>
 </view>
-<view class="section-head"><view class="strong">{{copy['交易']}}</view><view class="gain small" bindtap="openLedger">{{copy['查看全部 →']}}</view></view>
-<view wx:for="{{items}}" wx:key="id" class="activity"><view class="icon">{{item.roleType === 'PROMOTER' ? '↗' : '◎'}}</view><view class="activity-main"><view class="strong">{{item.entryType === 'refund' ? copy['退款冲正'] : item.roleType === 'PROMOTER' ? copy['自己出单'] : copy['团队奖励']}}</view><view class="muted small">{{item.ratePercent}}% · {{item.settledAt}}</view></view><view class="gain mono {{item.entryType === 'refund' ? 'refund-amount' : item.settlementStatus === 'REVERSED' ? 'reversed-amount' : ''}}">{{item.entryType === 'refund' ? '−¥' : item.settlementStatus === 'REVERSED' ? copy['原 ¥'] : '+¥'}}{{hidden ? '••••' : item.displayAmount}}</view></view><view wx:if="{{!items.length}}" class="empty">{{activityError || (loading ? copy['正在加载流水…'] : copy['尚无已入账分润'])}}</view><view wx:if="{{overview}}" class="account-card"><button class="account-toggle" bindtap="toggleAccount" aria-expanded="{{accountOpen}}">{{copy['你的佣金账户']}} <text>{{accountOpen ? '−' : '+'}}</text></button><view wx:if="{{accountOpen}}" class="account-body"><view class="muted spaced">{{copy['历史净收益 · CNY']}}</view><view class="account-total">¥{{hidden ? '••••' : overview.totalEarned}}</view><view class="menu">{{copy['今日预计 · UTC']}} <text class="gain">¥{{hidden ? '••••' : overview.todayEstimatedEarnings}}</text></view><view wx:if="{{wallet}}" class="menu">{{copy['冻结与待处理']}} <text class="mono">¥{{hidden ? '••••' : wallet.frozenBalance}}</text></view><view wx:if="{{items.length}}" class="menu">{{copy['最近变动']}} <text class="mono">{{items[0].entryType === 'refund' ? '−¥' : '+¥'}}{{hidden ? '••••' : items[0].displayAmount}}</text></view><view class="muted small">{{copy['更新于']}} {{updatedAt}}</view><button class="secondary spaced" bindtap="openLedger">{{copy['账户明细 →']}}</button></view></view>
-</block></view>

@@ -1,11 +1,14 @@
-.balance{margin:20rpx 0 36rpx;font-size:clamp(44rpx,8vw,74rpx);font-weight:650;letter-spacing:-2rpx}.eye{font-size:22rpx;color:var(--positive)}.hero{margin-top:24rpx;background:transparent;padding:0;border:0;border-radius:0}.identity{display:flex;gap:12rpx;align-items:center}.actions{display:flex;gap:16rpx}.actions button{flex:1;padding:0 12rpx;font-size:26rpx}.avatar image{width:100%;height:100%;border-radius:50%}.account-total{font-size:52rpx;font-weight:500;margin-top:14rpx;overflow-wrap:anywhere}.activity{padding:22rpx 0}.activity .icon{background:transparent}
-.identity .activity-main { min-width:0; flex:1; }
-.identity .strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.identity .locale-toggle,.identity .pill { flex-shrink:0; margin:0; }
-.account-toggle { display:flex; align-items:center; justify-content:space-between; width:100%; font-size:28rpx; padding:0 24rpx; min-height:88rpx; color:inherit; background:transparent; }
-.account-toggle::after { border:0; }
-
-
-.home-posted { margin: 26rpx 0 16rpx; }
-.home-posted .menu { min-height: 64rpx; }
-.section-head .strong { font-size: 35rpx; }
+.eye { width: 36rpx; height:36rpx; padding:8rpx }
+.vault-body { padding-top:24rpx }
+.estimate { margin: 4rpx 0; flex-wrap:wrap; gap:8rpx 18rpx }
+.account-card { padding: 8rpx 30rpx }
+.account-toggle { background:transparent; padding:0; font-size:30rpx; width:100%; color:var(--ink) }
+.account-body { padding:4rpx 0 24rpx }
+.recent { padding:24rpx 28rpx 10rpx }
+.recent .section-head { min-height:60rpx; margin:0 }
+.recent .gain { font-size:30rpx }
+.recent .small { font-size:22rpx }
+.recent .activity { padding:22rpx 0 }
+.summary .value {font-size:34rpx}
+.summary .gain {font-size:34rpx}
+.summary>view {min-width:0}

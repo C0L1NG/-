@@ -1,1 +1,10 @@
-.hero{padding:12rpx 0 36rpx;background:transparent;border:0}.hero .value{font-family:inherit;font-size:64rpx}.hero .pill{background:transparent;border:0;padding:0;font-weight:400;font-size:22rpx}.title{margin-bottom:40rpx}
+.balance {font-size:64rpx}
+.engraving {right:-25rpx}
+.rate {font-size:22rpx;color:var(--gold);border:1rpx solid rgba(246,217,158,.4);border-radius:14rpx;padding:2rpx 12rpx}
+.stats {display:grid;grid-template-columns:1.55fr .85fr 1fr;gap:16rpx;margin-top:28rpx}
+.stats>view {min-width:0}
+.stats>view+view {border-left:1rpx solid var(--line);padding-left:18rpx}
+.stats .value {font-size:32rpx;letter-spacing:-1rpx}
+.menu {font-size:26rpx;color:var(--muted)}
+.menu .strong {color:var(--ink)}
+.logout {background:transparent;color:var(--muted)}

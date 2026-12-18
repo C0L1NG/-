@@ -1,1 +1,8 @@
-/* Shared dark surfaces. */
+.rank {border-radius:22rpx;font-size:26rpx;flex-shrink:0}
+.rank.lead {background:#faeed8;color:#865416}
+.team-head {display:flex;align-items:center;gap:20rpx;padding-bottom:24rpx;border-bottom:1rpx solid var(--line)}
+.team-head .strong {flex:1;min-width:0}
+.metrics {display:grid;grid-template-columns:1.28fr 1.2fr .72fr;gap:12rpx;margin:24rpx 0}
+.metrics>view {min-width:0}
+.metrics .value {font-size:26rpx}
+.children .gain {font-size:25rpx}

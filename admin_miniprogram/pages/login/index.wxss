@@ -1,1 +1,2 @@
-/* Shared dark surfaces. */
+.login-mark {width:110rpx;height:110rpx;margin:24rpx 0}
+.card .button,.card .secondary {width:100%}

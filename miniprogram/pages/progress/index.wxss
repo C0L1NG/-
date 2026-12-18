@@ -1,1 +1,5 @@
-.progress{height:16rpx;border-radius:12rpx;background:var(--studio-violet);margin:36rpx 0}.progress view{height:100%;border-radius:12rpx;background:var(--studio-blue)}.value{font-size:40rpx}
+.progress {height:16rpx;overflow:hidden;border-radius:12rpx;background:var(--gold);margin:32rpx 0}
+.progress view {height:100%;background:var(--primary)}
+.bento .value {font-size:34rpx}
+.mix .bento {margin-top:24rpx}
+.mix .muted {font-size:22rpx}

@@ -1,49 +1,92 @@
+/* Generated from design/native.wxss. */
 @import "./design-tokens.wxss";
-page { --app-bg: var(--agent-bg); --app-surface: var(--agent-surface); --app-raised: var(--agent-soft); --app-line: var(--agent-line); --app-text: var(--agent-text); --app-muted: var(--agent-muted); }
-page { background: var(--app-bg); color: var(--app-text); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
-.page { padding: 40rpx 36rpx 80rpx; }
-.card { margin-top: 24rpx; padding: 36rpx; border-radius: var(--radius-card); background: var(--app-surface); border: 1rpx solid var(--app-line); }
-.eyebrow { font-size: 24rpx; color: var(--app-muted); letter-spacing: 2rpx; }
-.title { font-size: 44rpx; font-weight: 600; letter-spacing: -1rpx; margin: 28rpx 0; }
-.strong { font-size: 28rpx; font-weight: 600; }
-.muted { color: var(--app-muted); font-size: 24rpx; line-height: 1.7; }
-.mono { font-family: Menlo, Monaco, monospace; font-variant-numeric: tabular-nums; }
-.value { font-size: 46rpx; font-weight: 600; margin-top: 22rpx; }
-.gain { color: var(--positive); font-weight: 600; font-size: 28rpx; }
-.small { font-size: 22rpx; }
-.spaced { margin-top: 24rpx; }
-.button, .secondary { min-height: 96rpx; line-height: 96rpx; border-radius: var(--radius-control); font-size: 26rpx; font-weight: 600; margin: 0; padding: 0 28rpx; }
-.button { background: var(--action-bg); color: var(--action-text); }
-.secondary { background: var(--app-raised); color: var(--app-text); border: 1rpx solid var(--app-line); }
-button::after { border: 0; }
-button[disabled] { opacity: .4; }
-.pill { display: inline-block; border-radius: var(--radius-control); background: var(--app-raised); border: 1rpx solid var(--app-line); padding: 14rpx 22rpx; font-size: 24rpx; }
-.active { background: var(--action-bg); color: var(--action-text); font-weight: 600; }
-.tabs { display: flex; gap: 14rpx; margin: 24rpx 0; flex-wrap: wrap; }
-.activity { display: flex; align-items: center; gap: 22rpx; padding: 28rpx; }
-.activity-main { flex: 1; min-width: 0; overflow: hidden; }
-.icon, .avatar { width: 80rpx; height: 80rpx; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--app-raised); color: var(--positive); border: 1rpx solid var(--app-line); flex-shrink: 0; }
-.section-head { display: flex; align-items: center; justify-content: space-between; margin-top: 48rpx; margin-bottom: 20rpx; }
-.bento { display: grid; grid-template-columns: 1fr 1fr; gap: 20rpx; }
-.bento .card { min-width: 0; overflow: hidden; }
-.empty { padding: 70rpx 0; text-align: center; color: var(--app-muted); font-size: 26rpx; }
-.error { color: var(--negative); padding: 28rpx; font-size: 26rpx; line-height: 1.6; }
-.center { text-align: center; margin-top: 30rpx; }
-.skeleton { color: var(--app-muted); min-height: 180rpx; }
-.input { background: var(--app-bg); border: 1rpx solid var(--app-line); border-radius: 24rpx; padding: 28rpx; font-size: 26rpx; }
-.menu { display: flex; justify-content: space-between; gap: 18rpx; padding: 28rpx 0; font-size: 25rpx; }
-.children { border-left: 1rpx solid var(--app-line); padding-left: 24rpx; margin-top: 24rpx; }
-.hero { padding: 44rpx; background: var(--agent-hero-from); border-radius: 48rpx; border: 1rpx solid var(--app-line); }
-.value, .balance, .gain { overflow-wrap: anywhere; word-break: break-all; }
-.activity > .gain { max-width: 44%; text-align: right; }
-.refund-amount { color: var(--negative); }
-.reversed-amount { color: var(--app-muted); }
 
-.account-card { margin-top:32rpx; padding:16rpx; background:var(--app-surface); border: 1rpx solid var(--app-line); border-radius:56rpx; }
-.account-ribbon { position:relative; display:flex; align-items:center; justify-content:space-between; background:var(--studio-blue-soft); color:var(--app-text); border-radius:44rpx 44rpx 0 0; padding:34rpx; font-size:30rpx; font-weight:650; }
-.account-ribbon::after { content:""; position:absolute; width:100rpx; height:32rpx; bottom:-28rpx; left:calc(50% - 50rpx); border-radius:0 0 50% 50%; background:var(--studio-blue-soft); }
-.account-body { padding:48rpx 28rpx 28rpx; }
-.account-title { font-size:44rpx; font-weight:650; }
-
-.locale-row { display: flex; justify-content: flex-end; margin-bottom: 16rpx; }
-.locale-toggle { width: auto; margin: 0; padding: 0 20rpx; min-height: 64rpx; line-height: 64rpx; font-size: 24rpx; border: 1rpx solid var(--app-line); border-radius: var(--radius-control); color: var(--app-text); background: var(--app-surface); }
+page {
+  background:var(--bg);
+  color:var(--ink);
+  font:28rpx/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+.page {padding:28rpx 36rpx 76rpx}
+.card,.account-card {
+  margin-top:26rpx;padding:32rpx;border-radius:var(--radius-card);
+  background:var(--surface);border:1rpx solid var(--line);box-shadow:0 4rpx 14rpx rgba(7,55,43,.035);
+}
+.title {font-size:44rpx;font-weight:650;letter-spacing:-1rpx;margin:0 0 12rpx}
+.strong {font-size:30rpx;font-weight:600}
+.muted {color:var(--muted);font-size:24rpx;line-height:1.6}
+.mono {font-family:Menlo,Monaco,monospace;font-variant-numeric:tabular-nums}
+.gain {color:var(--gain);font-size:28rpx;font-weight:600}
+.value,.account-total {font-size:44rpx;line-height:1.25;font-weight:650;letter-spacing:-1rpx;margin-top:14rpx}
+.value,.gain,.mono,.balance,.strong,.menu text,.account-total {word-break:break-all;overflow-wrap:anywhere}
+.small {font-size:22rpx}
+.spaced {margin-top:24rpx}
+.center {text-align:center;margin-top:30rpx}
+.empty,.skeleton {padding:54rpx 12rpx;text-align:center;color:var(--muted);font-size:26rpx}
+.error {color:var(--danger);padding:24rpx;font-size:25rpx;line-height:1.6;word-break:break-all}
+button::after {border:0}
+button[disabled] {opacity:.48}
+.button,.secondary,.locale-toggle,.account-toggle {
+  display:flex;align-items:center;justify-content:center;gap:12rpx;
+  margin-left:0;margin-right:0;box-sizing:border-box;
+  min-height:88rpx;line-height:1.32;padding:12rpx 22rpx;
+  border-radius:var(--radius-control);font-size:26rpx;font-weight:600;
+}
+.button,.secondary {width:100%}
+.locale-toggle {width:auto}
+.button {background:var(--primary);color:var(--on-primary)}
+.secondary {background:var(--raised);color:var(--primary)}
+.pill {display:inline-block;border-radius:var(--radius-control);background:var(--surface);border:1rpx solid var(--line);padding:15rpx 22rpx;font-size:24rpx}
+.pill.active {background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.tabs,.actions,.identity,.section-head,.locale-row,.menu,.activity,.inline {display:flex;align-items:center;gap:16rpx}
+.tabs {flex-wrap:wrap;margin:24rpx 0;gap:12rpx}
+.tabs button,.tabs picker,.actions button {flex:1;min-width:0}
+.tabs picker .pill {display:block;text-align:center}
+.locale-row,.section-head,.menu,.account-toggle {justify-content:space-between}
+.locale-row,.identity {margin-bottom:24rpx}
+.locale-row .title {margin:0;flex:1}
+.locale-toggle {margin-left:auto;flex-shrink:0;background:transparent;color:var(--muted);font-weight:500;min-height:76rpx;font-size:24rpx;padding:10rpx 6rpx}
+.locale-toggle image,.mini-icon {height:31rpx;width:31rpx;flex-shrink:0}
+.mark,.avatar,.icon {width:80rpx;height:80rpx;flex-shrink:0}
+.avatar,.icon {display:flex;align-items:center;justify-content:center;border-radius:28rpx;background:var(--raised);color:var(--gain);font-size:30rpx;font-weight:600;overflow:hidden}
+.avatar {border-radius:50%;background:var(--primary);color:var(--gold)}
+.avatar image {width:100%;height:100%}
+.icon image {width:37rpx;height:37rpx}
+.icon.team {background:#fbefd8}
+.icon.refund {background:#fbe9ec}
+.badge {flex-shrink:0;border-radius:22rpx;background:var(--raised);color:var(--gain);font-size:22rpx;font-weight:550;padding:10rpx 16rpx}
+.identity .strong {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:32rpx}
+.activity-main {flex:1;min-width:0}
+.activity {padding:24rpx 0}
+.card.activity {padding:26rpx;margin-top:18rpx}
+.activity .strong {font-size:27rpx}
+.activity .muted {margin-top:6rpx}
+.activity>.gain {max-width:43%;text-align:right}
+.refund-amount {color:var(--danger)}
+.reversed-amount {color:var(--muted)}
+.menu {padding:24rpx 0;font-size:26rpx}
+.menu text {max-width:62%;text-align:right}
+.menu+.menu,.activity+.activity:not(.card) {border-top:1rpx solid var(--line)}
+.section-head {margin:42rpx 0 16rpx}
+.card .section-head {margin:0 0 14rpx}
+.bento {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18rpx}
+.bento .card {padding:28rpx}
+.children {border-left:3rpx solid var(--raised);padding-left:24rpx;margin-top:24rpx}
+.input {background:var(--bg);border:1rpx solid var(--line);border-radius:24rpx;padding:24rpx;font-size:26rpx}
+.hero {
+  position:relative;overflow:hidden;background:linear-gradient(112deg,#062f2c,#10524a 64%,#287062);
+  border-radius:44rpx;color:white;box-shadow:0 14rpx 32rpx -14rpx rgba(5,47,44,.27);
+}
+.engraving {position:absolute;right:0;bottom:0;width:100%;height:100%}
+.vault-body {position:relative;padding:36rpx 38rpx;background:linear-gradient(90deg,#083b35,rgba(8,59,53,.84) 29%,transparent 76%),linear-gradient(0deg,rgba(6,46,42,.53),transparent 50%)}
+.vault-label {color:#c4dbd3;font-size:27rpx;display:flex;align-items:center;gap:14rpx}
+.balance {font-size:76rpx;font-weight:650;letter-spacing:-3rpx;line-height:1.25;margin:8rpx 0 14rpx}
+.balance.compact {font-size:48rpx;letter-spacing:-1rpx}
+.balance.long {font-size:35rpx;letter-spacing:0;background:rgba(6,47,44,.55);border-radius:16rpx;padding:10rpx}
+.currency {font-size:.68em;font-weight:500;margin-right:6rpx}
+.hero .muted,.hero .currency {color:#c4dbd3}
+.hero .gain {color:#b0f2d8}
+.actions {margin-top:36rpx;align-items:stretch}
+.actions button {padding:14rpx 10rpx;font-size:26rpx}
+.hero .button {background:linear-gradient(110deg,#ffedc3,#ecc686);color:#213b32}
+.hero .secondary {background:rgba(47,91,83,.93);color:white;border:1rpx solid rgba(255,255,255,.28)}

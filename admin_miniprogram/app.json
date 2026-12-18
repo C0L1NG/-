@@ -8,27 +8,33 @@
   ],
   "window": {
     "navigationBarTitleText": "平台主管",
-    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarBackgroundColor": "#f3f6f5",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#ffffff"
+    "backgroundColor": "#f3f6f5"
   },
   "tabBar": {
-    "color": "#666666",
-    "selectedColor": "#171717",
+    "color": "#5d6d68",
+    "selectedColor": "#0f766e",
     "backgroundColor": "#ffffff",
     "borderStyle": "white",
     "list": [
       {
         "pagePath": "pages/dashboard/index",
-        "text": "大盘"
+        "text": "大盘",
+        "iconPath": "assets/dashboard.png",
+        "selectedIconPath": "assets/dashboard-active.png"
       },
       {
         "pagePath": "pages/team/index",
-        "text": "团队"
+        "text": "团队",
+        "iconPath": "assets/team.png",
+        "selectedIconPath": "assets/team-active.png"
       },
       {
         "pagePath": "pages/audit/index",
-        "text": "审计"
+        "text": "审计",
+        "iconPath": "assets/audit.png",
+        "selectedIconPath": "assets/audit-active.png"
       }
     ]
   },

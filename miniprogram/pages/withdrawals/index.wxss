@@ -1,1 +1,3 @@
-/* Shared components. */
+.card .activity {padding:0}
+.card .pill {background:var(--raised);border:0;color:var(--primary)}
+.card .muted {overflow-wrap:anywhere}

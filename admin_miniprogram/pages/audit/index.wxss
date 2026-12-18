@@ -1,6 +1,12 @@
-/* Shared dark surfaces. */
-
-.audit-role { padding: 24rpx 0; border-top: 1rpx solid var(--app-line); margin-top: 16rpx; }
-.audit-amounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12rpx; margin: 12rpx 0; }
-.audit-amounts .mono { overflow-wrap: anywhere; }
-.audit-lifetime { display: flex; align-items: baseline; gap: 8rpx 24rpx; flex-wrap: wrap; }
+.filters .tabs:last-child {margin-bottom:0}
+.order {display:flex;align-items:center;gap:18rpx}
+.order .mono {font-size:24rpx;font-weight:600}
+.order .badge {max-width:32%;text-align:center}
+.split {display:flex;align-items:center;justify-content:space-between;gap:16rpx;margin-top:22rpx}
+.split .value {font-size:38rpx}
+.split .gain {flex-shrink:0}
+.audit-role {padding:24rpx 0;border-top:1rpx solid var(--line);margin-top:16rpx}
+.audit-amounts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12rpx;margin:12rpx 0}
+.audit-amounts .mono {font-family:inherit;font-size:23rpx;letter-spacing:-.5rpx}
+.audit-amounts>view:last-child .mono {color:var(--gain);font-weight:600}
+.audit-lifetime {display:flex;align-items:baseline;gap:8rpx 24rpx;flex-wrap:wrap}

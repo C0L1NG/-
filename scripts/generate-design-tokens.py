@@ -70,26 +70,22 @@ def outputs():
         + declarations({f"studio-{key}": value for key, value in studio.items()})
         + "\n}\n",
     }
-    for folder, theme in (
-        ("miniprogram", "agent-dark"),
-        ("admin_miniprogram", "console"),
-    ):
-        values = {**tokens["shared"], **tokens[theme]}
+    native = tokens["native"]
+    native_css = (ROOT / "design/native.wxss").read_text()
+    for folder, role in (("miniprogram", "agent"), ("admin_miniprogram", "owner")):
         values = {
             key: str(int(value[:-2]) * 2) + "rpx" if value.endswith("px") else value
-            for key, value in values.items()
+            for key, value in {**tokens["shared"], **native}.items()
         }
-        values = {
-            **studio_theme(values),
-            **{f"studio-{key}": value for key, value in studio.items()},
-            **({"agent-color-scheme": "light"} if theme == "agent-dark" else {}),
-        }
-        role = "agent" if folder == "miniprogram" else "owner"
+        result[f"{folder}/app.wxss"] = (
+            "/* Generated from design/native.wxss. */\n" + native_css
+        )
+        result[f"{folder}/services/format.wxs"] = (ROOT / "design/native-format.wxs").read_text()
         if role == "agent":
             result[f"{folder}/services/withdrawal-recovery.js"] = (
                 ROOT / "design/withdrawal-recovery.cjs"
             ).read_text()
-            poster = {key: studio[key] for key in ("bg", "blue-soft", "ink", "gain")}
+            poster = {key: native[key] for key in ("surface", "primary", "gold", "gain")}
             result[f"{folder}/services/poster-colors.js"] = (
                 "// Generated from design/tokens.json.\nmodule.exports = "
                 + json.dumps(poster, indent=2)
@@ -111,19 +107,23 @@ def outputs():
         )
         app_path = ROOT / folder / "app.json"
         app = json.loads(app_path.read_text())
-        background = values.get("agent-bg", values.get("console-bg"))
-        muted = values.get("agent-muted", values.get("console-muted"))
+        background = native["bg"]
+
         app["window"].update(
             navigationBarBackgroundColor=background,
             backgroundColor=background,
             navigationBarTextStyle="black",
         )
         app["tabBar"].update(
-            color=muted,
-            selectedColor=studio["primary"],
-            backgroundColor=background,
+            color=native["muted"],
+            selectedColor=native["gain"],
+            backgroundColor=native["surface"],
             borderStyle="white",
         )
+        for tab in app["tabBar"]["list"]:
+            name = tab["pagePath"].split("/")[1]
+            tab["iconPath"] = f"assets/{name}.png"
+            tab["selectedIconPath"] = f"assets/{name}-active.png"
         result[f"{folder}/app.json"] = (
             json.dumps(app, ensure_ascii=False, indent=2) + "\n"
         )

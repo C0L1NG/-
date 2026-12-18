@@ -1,4 +1,4 @@
 .referral-page .muted { margin-top: 16rpx; }
-.poster-card { margin: 28rpx 0; overflow: hidden; border: 1rpx solid var(--agent-line); border-radius: var(--radius-card); }
+.poster-card { margin: 28rpx 0; overflow: hidden; border: 1rpx solid var(--line); border-radius: var(--radius-card); }
 .poster-canvas { display: block; width: 100%; height: calc(150vw - 111rpx); aspect-ratio: 2 / 3; }
 .code-line { margin-top: 24rpx; text-align: center; }

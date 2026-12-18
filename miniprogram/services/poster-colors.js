@@ -1,7 +1,7 @@
 // Generated from design/tokens.json.
 module.exports = {
-  "bg": "#ffffff",
-  "blue-soft": "#eff6ff",
-  "ink": "#171717",
+  "surface": "#ffffff",
+  "primary": "#07483e",
+  "gold": "#f6d99e",
   "gain": "#0f766e"
 };

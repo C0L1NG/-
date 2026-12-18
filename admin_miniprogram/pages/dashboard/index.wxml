@@ -1,3 +1,53 @@
+<wxs module="fmt" src="../../services/format.wxs"/>
 <view class="page">
-  <view class="locale-row"><button class="locale-toggle" bindtap="toggleLanguage">{{copy.languageButton}}</button></view>
-<view class="title">{{copy['资金总览']}}</view><view wx:if="{{error}}" class="error" bindtap="load">{{error}} {{copy['· 重试']}}</view><view wx:if="{{loading && !all && !day}}" class="card skeleton">{{copy['正在加载大盘…']}}</view><block><view wx:if="{{all}}" class="hero"><view class="muted">{{copy['平台净收益池 · 固定 30%']}}</view><view class="value mono">¥{{all.platformTotalRevenue}}</view><view class="pill gain spaced">{{copy['已扣除退款冲正']}}</view><button class="button spaced" bindtap="web" data-destination="dashboard">{{copy['资金提现 / 对账']}}</button></view><view wx:if="{{day}}" class="account-card"><view class="account-ribbon">{{copy['平台收益账户']}} <text>↗</text></view><view class="account-body"><view class="account-title">{{copy['UTC 今日运行']}}</view><view class="menu">{{copy['平台净收益']}} <text class="mono gain">¥{{day.platformTotalRevenue}}</text></view><view class="menu">{{copy['全网成单']}} <text class="mono">{{day.paidOrderCount}} {{copy['笔']}}</text></view><view class="menu">{{copy['活跃出单代理']}} <text class="mono">{{day.activePromoterCount}} {{copy['人']}}</text></view></view></view><view wx:if="{{all}}" class="card"><view class="menu">{{copy['全网净成交 GMV']}} <text class="mono">¥{{all.totalGmv}}</text></view><view class="menu">{{copy['代理净分成']}} <text class="mono gain">¥{{all.agentCommissionPool}}</text></view><view class="menu">{{copy['网络合伙人']}} <text>{{all.agentCount}} {{copy['人']}}</text></view></view></block><button class="button spaced" bindtap="web" data-destination="treasury">{{copy['打开资金工作台']}}</button><button class="secondary spaced" bindtap="logout">{{copy['安全退出']}}</button></view>
+  <view class="identity">
+    <image class="mark" src="/assets/mark.png"/>
+    <view class="activity-main">
+      <view class="strong">{{copy['平台资金工作台']}}</view>
+      <view class="muted small">{{copy['老板总控 · 超级管理员']}}</view>
+    </view>
+    <button class="locale-toggle" bindtap="toggleLanguage"><image src="/assets/globe.png"/>{{copy.languageButton}}</button>
+  </view>
+  <view wx:if="{{error}}" class="error" bindtap="load">{{error}} {{copy['· 重试']}}</view>
+  <view wx:if="{{loading && !all && !day}}" class="card skeleton">{{copy['正在加载大盘…']}}</view>
+  <view wx:if="{{all}}" class="hero">
+    <image src="/assets/vault.png" class="engraving" aria-hidden="true"/>
+    <view class="vault-body">
+      <view class="vault-label">{{copy['平台净收益池']}} <text class="rate">30%</text>
+      </view>
+      <view class="balance {{all.platformTotalRevenue.length > 13 ? 'long' : all.platformTotalRevenue.length > 10 ? 'compact' : ''}}"><text class="currency">¥</text>{{fmt.amount(all.platformTotalRevenue)}}</view>
+      <view class="inline muted small"><image class="mini-icon" src="/assets/verify.png"/>{{copy['已扣除退款冲正']}}</view>
+      <view class="actions">
+        <button class="button" bindtap="web" data-destination="dashboard"><image class="mini-icon" src="/assets/withdraw.png"/>{{copy['提现与对账']}}</button>
+        <button class="secondary" bindtap="web" data-destination="treasury"><image class="mini-icon" src="/assets/statement.png"/>{{copy['资金管理']}}</button>
+      </view>
+    </view>
+  </view>
+  <button wx:else class="button spaced" bindtap="web" data-destination="treasury">{{copy['打开资金工作台']}}</button>
+  <view wx:if="{{day}}" class="card">
+    <view class="section-head"><text class="strong">{{copy['今日运行']}}</text><text class="muted small">UTC</text>
+    </view>
+    <view class="stats">
+      <view><view class="muted small">{{copy['净收益']}}</view><view class="value gain">¥{{fmt.amount(day.platformTotalRevenue)}}</view>
+      </view>
+      <view><view class="muted small">{{copy['成单']}}</view><view class="value">{{day.paidOrderCount}}</view>
+      </view>
+      <view><view class="muted small">{{copy['活跃代理']}}</view><view class="value">{{day.activePromoterCount}}</view>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{all}}" class="card">
+    <view class="section-head">
+      <view class="strong">{{copy['全网规模']}}</view>
+      <navigator open-type="switchTab" url="/pages/team/index" class="gain small">{{copy['团队网络']}} →</navigator>
+    </view>
+    <view class="menu">{{copy['全网净成交 GMV']}} <text class="strong">¥{{fmt.amount(all.totalGmv)}}</text>
+    </view>
+    <view class="menu">{{copy['代理净分成']}} <text class="gain">¥{{fmt.amount(all.agentCommissionPool)}}</text>
+    </view>
+    <view class="menu">{{copy['网络合伙人']}} <text class="strong">{{all.agentCount}} {{copy['人']}}</text>
+    </view>
+    <navigator open-type="switchTab" url="/pages/audit/index" class="secondary">{{copy['分账审计']}} →</navigator>
+  </view>
+  <button class="secondary spaced logout" bindtap="logout">{{copy['安全退出']}}</button>
+</view>

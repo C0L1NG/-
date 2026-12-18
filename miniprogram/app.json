@@ -10,32 +10,40 @@
   ],
   "window": {
     "navigationBarTitleText": "合伙人账户",
-    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarBackgroundColor": "#f3f6f5",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#ffffff",
+    "backgroundColor": "#f3f6f5",
     "enablePullDownRefresh": true
   },
   "tabBar": {
-    "color": "#666666",
-    "selectedColor": "#171717",
+    "color": "#5d6d68",
+    "selectedColor": "#0f766e",
     "backgroundColor": "#ffffff",
     "borderStyle": "white",
     "list": [
       {
         "pagePath": "pages/home/index",
-        "text": "首页"
+        "text": "首页",
+        "iconPath": "assets/home.png",
+        "selectedIconPath": "assets/home-active.png"
       },
       {
         "pagePath": "pages/progress/index",
-        "text": "进展"
+        "text": "进展",
+        "iconPath": "assets/progress.png",
+        "selectedIconPath": "assets/progress-active.png"
       },
       {
         "pagePath": "pages/ledger/index",
-        "text": "明细"
+        "text": "明细",
+        "iconPath": "assets/ledger.png",
+        "selectedIconPath": "assets/ledger-active.png"
       },
       {
         "pagePath": "pages/profile/index",
-        "text": "我的"
+        "text": "我的",
+        "iconPath": "assets/profile.png",
+        "selectedIconPath": "assets/profile-active.png"
       }
     ]
   },

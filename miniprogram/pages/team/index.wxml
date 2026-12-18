@@ -1,5 +1,21 @@
+<wxs module="fmt" src="../../services/format.wxs"/>
 <view class="page">
-  <view class="locale-row"><button class="locale-toggle" bindtap="toggleLanguage">{{copy.languageButton}}</button></view>
-<view class="title">{{copy['直属团队']}}</view><view class="muted">{{copy['仅本人直接发展的伙伴 · 贡献已剔除冲正订单']}}</view>
-<view class="card activity" wx:for="{{items}}" wx:key="id"><view class="avatar">{{item.displayName === '未命名代理' ? copy['未命名代理'] : item.displayName}}</view><view class="activity-main"><view class="strong">{{item.displayName === '未命名代理' ? copy['未命名代理'] : item.displayName}}</view><view class="muted small">{{copy['加入时间']}} {{item.joinedAt}}</view></view><view class="gain mono">¥{{hidden ? '••••' : (item.contributionCommission)}}</view></view>
-<view wx:if="{{error}}" class="error" bindtap="reload">{{error}} {{copy['· 点击重试']}}</view><view wx:elif="{{!loading && !items.length}}" class="empty">{{copy['还没有直属伙伴']}}</view><button wx:if="{{page < totalPages}}" class="secondary" loading="{{loading}}" bindtap="loadMore">{{copy['加载更多成员']}}</button><view wx:else class="muted center">{{copy['共']}} {{total}} {{copy['人']}}</view></view>
+  <view class="locale-row">
+    <view class="title">{{copy['直属团队']}}</view>
+    <button class="locale-toggle" bindtap="toggleLanguage">
+      <image src="/assets/globe.png"/>{{copy.languageButton}}</button>
+  </view>
+  <view class="muted">{{copy['仅本人直接发展的伙伴 · 贡献已剔除冲正订单']}}</view>
+  <view class="card activity" wx:for="{{items}}" wx:key="id">
+    <view class="avatar">{{item.displayName === '未命名代理' ? fmt.initial(copy['未命名代理']) : fmt.initial(item.displayName)}}</view>
+    <view class="activity-main">
+      <view class="strong">{{item.displayName === '未命名代理' ? copy['未命名代理'] : item.displayName}}</view>
+      <view class="muted small">{{copy['加入时间']}} {{item.joinedAt}}</view>
+    </view>
+    <view class="gain">¥{{hidden ? '••••' : fmt.amount(item.contributionCommission)}}</view>
+  </view>
+  <view wx:if="{{error}}" class="error" bindtap="reload">{{error}} {{copy['· 点击重试']}}</view>
+  <view wx:elif="{{!loading && !items.length}}" class="empty">{{copy['还没有直属伙伴']}}</view>
+  <button wx:if="{{page < totalPages}}" class="secondary" loading="{{loading}}" bindtap="loadMore">{{copy['加载更多成员']}}</button>
+  <view wx:else class="muted center">{{copy['共']}} {{total}} {{copy['人']}}</view>
+</view>
