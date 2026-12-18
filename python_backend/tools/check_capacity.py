@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import math
 import sys
 import time
 import uuid
@@ -25,17 +26,14 @@ from tools.test_database import temporary_database  # noqa: E402
 
 
 def p95(samples):
-    return (
-        round(sorted(samples)[min(len(samples) - 1, int(len(samples) * 0.95))], 2)
-        if samples
-        else None
-    )
+    return round(sorted(samples)[math.ceil(len(samples) * 0.95) - 1], 2) if samples else None
 
 
 def observe(engine):
     # Local benchmark engine only. The connection timing includes pre-ping and
     # transaction setup, so it is an upper bound on pool queueing time.
     acquisition, queries, locks = [], [], []
+    platform_locks = []
 
     def begin(session, transaction):
         if not transaction.nested and transaction.parent is None:
@@ -54,6 +52,8 @@ def observe(engine):
         queries.append(duration)
         if "FOR UPDATE" in statement or "pg_advisory_xact_lock" in statement:
             locks.append(duration)
+            if "platform_wallets" in statement:
+                platform_locks.append(duration)
 
     hooks = [
         (Session, "after_transaction_create", begin),
@@ -71,13 +71,14 @@ def observe(engine):
             "transactionToConnectionP95Ms": p95(acquisition),
             "statementP95Ms": p95(queries),
             "lockingStatementP95Ms": p95(locks),
+            "platformLockStatementP95Ms": p95(platform_locks),
             "statementCount": len(queries),
         }
 
     return finish
 
 
-async def synthetic_orders(factory, count, teams=1, hot=False):
+async def synthetic_orders(factory, count, teams=1, hot=False, *, merchant=False):
     async with factory() as session:
         async with session.begin():
             roots = [User(referral_code="capacity-root-" + uuid.uuid4().hex) for _ in range(teams)]
@@ -103,8 +104,8 @@ async def synthetic_orders(factory, count, teams=1, hot=False):
                     ).id,
                     total_amount=Decimal("250.00"),
                     profit_amount=Decimal("100.00"),
-                    payment_status="paid",
-                    paid_at=datetime.now(timezone.utc),
+                    payment_status="pending" if merchant else "paid",
+                    paid_at=None if merchant else datetime.now(timezone.utc),
                 )
                 for index in range(count)
             ]
@@ -113,33 +114,44 @@ async def synthetic_orders(factory, count, teams=1, hot=False):
             return [str(order.id) for order in orders]
 
 
-async def run(count, concurrency, output, teams=1, hot=False, refund_every=0):
+async def run(count, concurrency, output, teams=1, hot=False, refund_every=0, merchant=False):
     async with temporary_database() as factory:
-        ids = await synthetic_orders(factory, count, teams, hot)
+        ids = await synthetic_orders(factory, count, teams, hot, merchant=merchant)
         limiter = asyncio.Semaphore(concurrency)
         timings = []
 
         refunds = []
 
+        async def notify(order_id, kind):
+            return await accept_payment_notice(
+                PaymentNotice(
+                    provider="capacity",
+                    eventId=uuid.uuid4().hex,
+                    orderId=order_id,
+                    type=kind,
+                    transactionId=kind + "-" + uuid.uuid4().hex,
+                    amount=Decimal("250.00"),
+                ),
+                factory,
+            )
+
         async def settle(index, order_id):
             async with limiter:
                 started = time.perf_counter()
-                await process_order_commission(order_id, factory)
+                result = (
+                    await notify(order_id, "paid")
+                    if merchant
+                    else await process_order_commission(order_id, factory)
+                )
+                if result["status"] != "settled":
+                    raise RuntimeError(f"Unexpected settlement result: {result}")
                 timings.append((time.perf_counter() - started) * 1000)
 
                 if refund_every and index % refund_every == 0:
                     started = time.perf_counter()
-                    await accept_payment_notice(
-                        PaymentNotice(
-                            provider="capacity",
-                            eventId=uuid.uuid4().hex,
-                            orderId=order_id,
-                            type="refunded",
-                            transactionId="refund-" + uuid.uuid4().hex,
-                            amount=Decimal("250.00"),
-                        ),
-                        factory,
-                    )
+                    result = await notify(order_id, "refunded")
+                    if result["status"] != "refunded":
+                        raise RuntimeError(f"Unexpected refund result: {result}")
                     refunds.append((time.perf_counter() - started) * 1000)
 
         finish = observe(factory.kw["bind"].sync_engine)
@@ -154,7 +166,8 @@ async def run(count, concurrency, output, teams=1, hot=False, refund_every=0):
         start = time.perf_counter()
         issues = await reconcile(factory)
         audit_ms = (time.perf_counter() - start) * 1000
-        assert issues == [], issues
+        if issues:
+            raise RuntimeError(issues)
         start = time.perf_counter()
         async with factory() as session:
             network = await network_page(session, None, 1, 20, None, "")
@@ -164,10 +177,10 @@ async def run(count, concurrency, output, teams=1, hot=False, refund_every=0):
             [len(chunk.encode()) async for chunk in stream_audit_csv(factory, "all", "")]
         )
         export_ms = (time.perf_counter() - start) * 1000
-        timings.sort()
         result = {
             "environment": "synthetic disposable PostgreSQL, local machine; not production capacity",
             **metrics,
+            "merchant": merchant,
             "hotAgent": hot,
             "refundCount": len(refunds),
             "refundP95Ms": p95(refunds),
@@ -175,7 +188,7 @@ async def run(count, concurrency, output, teams=1, hot=False, refund_every=0):
             "concurrency": concurrency,
             "settlementSeconds": round(elapsed, 3),
             "ordersPerSecond": round(count / elapsed, 2),
-            "settlementP95Ms": round(timings[min(len(timings) - 1, int(len(timings) * 0.95))], 2),
+            "settlementP95Ms": p95(timings),
             "reconciliationMs": round(audit_ms, 2),
             "discrepancies": len(issues),
             "networkQueryMs": round(network_ms, 2),
@@ -193,6 +206,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--orders", type=int, default=200)
     parser.add_argument("--concurrency", type=int, default=8)
+    parser.add_argument(
+        "--merchant", action="store_true", help="Include durable payment receipt and processing"
+    )
     parser.add_argument("--teams", type=int, default=1)
     parser.add_argument("--hot", action="store_true", help="Route 80%% of orders to one agent")
     parser.add_argument("--refund-every", type=int, default=0)
@@ -203,5 +219,13 @@ if __name__ == "__main__":
     if not 1 <= args.teams <= 100 or args.refund_every < 0:
         parser.error("teams: 1..100, refund-every: 0 or higher")
     asyncio.run(
-        run(args.orders, args.concurrency, args.output, args.teams, args.hot, args.refund_every)
+        run(
+            args.orders,
+            args.concurrency,
+            args.output,
+            args.teams,
+            args.hot,
+            args.refund_every,
+            args.merchant,
+        )
     )

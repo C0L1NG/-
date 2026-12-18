@@ -109,7 +109,7 @@ TEST_DATABASE_URL='postgresql://USER:PASSWORD@localhost:5432/commission_test' \
 
 此外检查生成的 TS/OpenAPI、设计 token、JS/原生生命周期、Web/展示构建、真实 BFF 链与浏览器故障回归。CI 配置了 Python 3.12/3.14；远程 CI 是否通过以实际运行结果为准。
 
-性能基线：`tools/check_capacity.py --orders 200 --concurrency 8 --output /tmp/capacity.json`，需要相同 TEST_DATABASE_URL。记录合成结算 p95/吞吐、全量对账、网络查询与导出耗时。平台钱包仍是全网结算串行点，未达到压测证据前不盲目去锁、分库或拆资金微服务。
+性能基线使用下方「压测与展示包」中的命令。平台钱包仍按行串行更新，监控结算和退款尾延迟时同时观察获取连接、锁相关语句及对账结果。
 
 ## 多端验收边界
 
@@ -184,5 +184,22 @@ GROUP BY w.status,w.account_scope;
 
 ## 压测与展示包
 
-- 使用隔离测试库执行 `python tools/check_capacity.py --teams 10 --hot --orders 200 --concurrency 8 --refund-every 4`。每四笔结算后发起一次全额退款，吞吐分母包含退款时间。transactionToConnectionP95Ms 包含连接获取和预检等开销，lockingStatementP95Ms 包含锁相关语句的完整执行时间，两者均不能当作纯等待时间。
+在 `python_backend` 下指定数据库名以 `_test` 结尾的隔离 TEST_DATABASE_URL。每次运行使用临时 schema，结束时自动删除。基线与候选版本需使用同一份压测工具、同一数据库配置与相同参数，分开运行。
+
+```bash
+python tools/check_capacity.py --orders 200 --concurrency 8
+for jobs in 8 16 32
+do
+  python tools/check_capacity.py --merchant --teams 10 --hot --orders 1000 \
+    --concurrency "$jobs" --refund-every 4 --output "/tmp/merchant-$jobs.json"
+done
+```
+
+默认入口对已支付订单执行分润。`--merchant` 从待支付订单开始，包含合成支付事件持久化和处理，跳过 HTTP、签名与外部渠道。`--hot` 将约八成订单交给一个代理，`--refund-every 4` 对序号为四的倍数的订单发起全额退款。出现非预期支付结果或对账差异时工具以失败退出。
+
+- 吞吐按总订单数除以工作负载总耗时计算，包含退款。结算、退款 P95 分别计算，从任务取得并发名额后开始计时，包含连接等待。跨轮比较使用各轮 P95 的中位数。
+- `transactionToConnectionP95Ms` 包括连接获取和预检。`platformLockStatementP95Ms` 统计对平台钱包加行锁的完整语句，包含该语句内的读写。两者都不能当作纯等待时间。
+- 结算及退款先在事务内写订单和业务日志，再按平台、代理 UUID 升序处理钱包。禁止在钱包入账前提交事务。回调失败时核对已保存的事件和订单级流水，沿用原事件重试。
+- 评估并发度时同时比较吞吐和尾延迟。若吞吐趋平而 P95 继续增长，优先在较低并发度复测。生产参数应根据实际连接池、进程数和支付流量单独确定。
+
 - 在项目根目录按锁文件安装前端依赖，确认提交通过验证，运行 `python scripts/build-showcase-release.py /tmp/folio-release-新版本号`。脚本从 HEAD 提取模板和共享界面，核验同步后使用本机已安装的 Web 依赖构建。输出必须是新目录。发布前检查其中的 release.json、三个角色入口及演示模式。仅发布该目录内容，发布后核对站点 /release.json 与提交号。不要直接发布旧的独立 showcase-site 工作目录。

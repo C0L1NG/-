@@ -92,6 +92,9 @@ class ScalarRows:
     def __init__(self, value):
         self.value = value
 
+    def scalar_one_or_none(self):
+        return self.value
+
     def one_or_none(self):
         return self.value
 
@@ -113,6 +116,8 @@ class FakeSession:
         self.selects = []
         self.writes = []
         self.created = []
+        self.flushed = []
+        self.owners = []
         self.committed = False
         self.missing_wallet = False
         self.responses = [uuid.uuid4()] * (2 if promoter.parent_id else 1) + [order.id]
@@ -144,10 +149,15 @@ class FakeSession:
             )
         )
 
+    async def flush(self):
+        self.flushed = list(self.created)
+
     async def execute(self, statement, parameters=None):
         if parameters and "order-events:" in parameters.get("key", ""):
             return None
         self.writes.append(statement)
+        self.owners.append(parameters["owner"])
+        return ScalarRows(None if self.missing_wallet and len(self.owners) == 3 else uuid.uuid4())
 
     async def scalar(self, statement):
         if str(statement) == "SELECT clock_timestamp()":
@@ -192,9 +202,14 @@ async def test_settlement_uses_row_locks_and_atomic_wallet_updates(has_parent):
     sql = [str(statement.compile(dialect=postgresql.dialect())) for statement in fake.selects]
     assert all("FOR UPDATE" in statement for statement in sql)
     assert len(fake.writes) == (3 if has_parent else 2)
-    for statement in fake.writes:
+    assert fake.flushed == fake.created
+    assert fake.owners == [None, *sorted([promoter_id, parent_id] if has_parent else [promoter_id])]
+    for index, statement in enumerate(fake.writes):
         compiled = str(statement.compile(dialect=postgresql.dialect()))
-        table = statement.table.name
+        table = "wallets" if index else "platform_wallets"
+        assert "FOR UPDATE" in compiled
+        assert "INSERT INTO wallet_movements" in compiled
+        assert "FROM moved" in compiled
         assert f"balance=({table}.balance +" in compiled
         assert f"total_earned=({table}.total_earned +" in compiled
     assert sum(isinstance(value, PlatformCommissionLog) for value in fake.created) == 1
@@ -250,6 +265,6 @@ async def test_missing_second_wallet_rolls_back_whole_settlement():
     fake.missing_wallet = True
     with pytest.raises(ValueError, match="Wallet for agent"):
         await process_order_commission(str(order_id), lambda: fake)
-    assert not fake.committed and not any(
-        isinstance(value, CommissionLog) for value in fake.created
-    )
+    assert not fake.committed
+    assert fake.owners == [None, *sorted([promoter_id, parent_id])]
+    assert sum(isinstance(value, CommissionLog) for value in fake.flushed) == 2

@@ -118,13 +118,7 @@ async def settle_locked_order(
         allocations.append(
             (parent_id, CommissionRole.PARENT, Decimal("0.21"), amounts.parent_amount)
         )
-    # All services lock platform first, then agent wallets by UUID.
     posted_at = posted_at or await posting_time(session)
-    await move_account(
-        session, None, order_id, "commission", amounts.platform_amount, posted_at=posted_at
-    )
-    for user_id, _, _, amount in sorted(allocations, key=lambda item: item[0].hex):
-        await move_account(session, user_id, order_id, "commission", amount, posted_at=posted_at)
     session.add(
         PlatformCommissionLog(
             order_id=order.id,
@@ -147,6 +141,15 @@ async def settle_locked_order(
     order.settlement_status = SettlementStatus.SETTLED
     order.settled_at = posted_at
     order.updated_at = posted_at
+    # Flush order-local writes before contending for the shared platform row.
+    # They remain part of this transaction and roll back on any posting failure.
+    await session.flush()
+    # All services lock platform first, then agent wallets by UUID.
+    await move_account(
+        session, None, order_id, "commission", amounts.platform_amount, posted_at=posted_at
+    )
+    for user_id, _, _, amount in sorted(allocations, key=lambda item: item[0].hex):
+        await move_account(session, user_id, order_id, "commission", amount, posted_at=posted_at)
     return {
         "status": "settled",
         "orderId": order_id,

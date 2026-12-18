@@ -85,6 +85,7 @@ async def reverse_locked_order(
     if order.payment_status != PaymentStatus.PAID:
         raise APIError(409, "ORDER_NOT_PAID")
     platform_amount = agent_amount = Decimal("0.00")
+    logs = []
     if order.settlement_status == SettlementStatus.SETTLED:
         platform = await session.scalar(
             select(PlatformCommissionLog).where(PlatformCommissionLog.order_id == order.id)
@@ -95,19 +96,7 @@ async def reverse_locked_order(
         if platform is None or not logs:
             raise APIError(409, "ACCOUNT_RECONCILIATION_REQUIRED")
         platform_amount = platform.commission_amount
-        await move_account(
-            session, None, str(order.id), "refund", platform_amount, posted_at=posted_at
-        )
-        for log in sorted(logs, key=lambda item: item.recipient_id.hex):
-            agent_amount += log.commission_amount
-            await move_account(
-                session,
-                log.recipient_id,
-                str(order.id),
-                "refund",
-                log.commission_amount,
-                posted_at=posted_at,
-            )
+        agent_amount = sum(log.commission_amount for log in logs)
     elif order.settlement_status != SettlementStatus.PENDING:
         raise APIError(409, "INVALID_REFUND_STATE")
     session.add(
@@ -125,6 +114,22 @@ async def reverse_locked_order(
     order.settlement_status = SettlementStatus.REVERSED
     order.refunded_at = posted_at
     order.updated_at = posted_at
+    if logs:
+        # Same write and lock order as settlement. These writes are still
+        # rolled back with the savepoint if any wallet cannot be debited.
+        await session.flush()
+        await move_account(
+            session, None, str(order.id), "refund", platform_amount, posted_at=posted_at
+        )
+        for log in sorted(logs, key=lambda item: item.recipient_id.hex):
+            await move_account(
+                session,
+                log.recipient_id,
+                str(order.id),
+                "refund",
+                log.commission_amount,
+                posted_at=posted_at,
+            )
     return {"status": "refunded", "orderId": str(order.id)}
 
 
@@ -279,6 +284,17 @@ async def apply_payment_notice(notice: PaymentNotice, payload_hash: str, session
     if len(reference) > 128:
         raise APIError(400, "INVALID_PAYMENT_REFERENCE")
     posted_at = await posting_time(session)
+    # Stage the event in the same savepoint before locking any wallet.
+    session.add(
+        PaymentEvent(
+            provider=notice.provider,
+            event_id=notice.eventId,
+            payload_hash=payload_hash,
+            order_id=order.id,
+            event_type=notice.type,
+            created_at=posted_at,
+        )
+    )
     if notice.type == "paid":
         await session.execute(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
@@ -321,16 +337,6 @@ async def apply_payment_notice(notice: PaymentNotice, payload_hash: str, session
                 result = await settle_locked_order(session, order, posted_at=posted_at)
     else:
         result = await reverse_locked_order(session, order, reference, posted_at=posted_at)
-    session.add(
-        PaymentEvent(
-            provider=notice.provider,
-            event_id=notice.eventId,
-            payload_hash=payload_hash,
-            order_id=order.id,
-            event_type=notice.type,
-            created_at=posted_at,
-        )
-    )
     return result
 
 
