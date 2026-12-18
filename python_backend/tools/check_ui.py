@@ -173,11 +173,31 @@ async def run(browser_name, output):
                         "total": 1,
                         "totalPages": 1,
                     }
-                elif path.endswith("/payout-accounts"):
+                elif path.endswith("/payout-accounts/pending"):
+                    n = int(params.get("page", ["1"])[0])
+                    total = state.get("pending_total", 21)
                     value = {
                         "items": [
                             {
                                 "id": account_id,
+                                "userId": "test-owner",
+                                "label": "测试账户",
+                                "provider": "bank",
+                                "accountReference": "vault_testowner",
+                                "verified": False,
+                            }
+                        ]
+                        if (n == 1 or total == 21)
+                        else [],
+                        "total": total,
+                        "page": n,
+                        "pageSize": 20,
+                    }
+                elif path.endswith("/payout-accounts"):
+                    value = {
+                        "items": [
+                            {
+                                "id": state.get("bank", account_id),
                                 "provider": "bank",
                                 "verified": True,
                                 "label": "测试收款账户",
@@ -241,8 +261,18 @@ async def run(browser_name, output):
                         "pageSize": 20,
                         "total": 1,
                     }
+                elif path.endswith("/acknowledge"):
+                    state["claimed"] = True
+                    value = {"status": "acknowledged"}
                 elif path.endswith("/resolution"):
-                    value = {"owningOrderId": "other-order", "transactionId": "refund-123"}
+                    value = {
+                        "owningOrderId": "other-order",
+                        "transactionId": "refund-123",
+                        "caseId": "a" * 64,
+                        "canResolve": bool(state.get("claimed")),
+                        "canClaim": not state.get("claimed"),
+                        "elapsedMinutes": 1,
+                    }
                 elif path.endswith("/resolve") and request.method == "POST":
                     state["resolved"] = request.post_data_json
                     value = {"owningOrderId": "other-order"}
@@ -252,6 +282,13 @@ async def run(browser_name, output):
                     value = wallet
                 elif path == "/api/admin/withdrawals" and request.method == "POST":
                     body = request.post_data_json
+                    if body["idempotencyKey"] == "active-draft-12345":
+                        state["reposts"].append(body)
+                        await route.fulfill(
+                            status=201,
+                            json={"id": account_id, "amount": body["amount"], "status": "pending"},
+                        )
+                        return
                     state["posts"] += 1
                     item = {
                         "id": "22222222-2222-4222-8222-222222222222",
@@ -416,6 +453,34 @@ async def run(browser_name, output):
                 await expect(account).to_have_value("")
                 assert state["posts"] == 0
                 results["retired_draft_lookup_only"] = True
+                await page.reload()
+                await expect(account).to_have_value(account_id)
+                await amount.fill("19.99")
+                state["bank"] = "44444444-4444-4444-8444-444444444444"
+                refresh = page.get_by_role("button", name="刷新当前页面", exact=True).first
+                await refresh.click()
+                await expect(account).to_have_value("")
+                await expect(amount).to_have_value("19.99")
+                await expect(
+                    page.get_by_role("button", name="提交提现申请", exact=True)
+                ).to_be_disabled()
+                results["unsent_money_never_switches_accounts"] = True
+                state["bank"] = account_id
+                state["reposts"] = []
+                await page.evaluate(
+                    "([key,id])=>localStorage.setItem(key,JSON.stringify({amount:'5.00',accountId:id,idempotencyKey:'active-draft-12345'}))",
+                    [key, account_id],
+                )
+                await page.reload()
+                await expect(amount).to_have_value("5.00")
+                await page.get_by_role("button", name="核对上次申请结果", exact=True).click()
+                resend = page.get_by_role("button", name="确认重新提交", exact=True)
+                await expect(resend).to_be_visible()
+                assert not state["reposts"] and not state["posts"]
+                await resend.click()
+                await expect(amount).to_have_value("")
+                assert len(state["reposts"]) == 1 and state["reposts"][0]["accountId"] == account_id
+                results["resubmit_requires_explicit_confirmation"] = True
                 results["treasury_amount_visible_and_legible"] = True
                 for width, route in [
                     (390, "/admin/mobile/treasury/"),
@@ -474,13 +539,28 @@ async def run(browser_name, output):
                 await page.get_by_role("button", name="退款归属冲突 · 核对渠道记录").click()
                 await expect(page.get_by_text("other-order", exact=False)).to_be_visible()
                 await expect(page.get_by_role("button", name="修复后重试")).to_have_count(0)
+                await page.get_by_role("button", name="领取核对").click()
                 await page.get_by_label("渠道核查凭据").fill("lookup-reference")
                 await page.get_by_label("核查说明").fill("channel checked")
+                async with page.expect_response(lambda r: r.url.endswith("/resolution")):
+                    await refresh.click()
+                await expect(page.get_by_label("核查说明")).to_have_value("channel checked")
+                await expect(page.get_by_label("渠道核查凭据")).to_have_value("lookup-reference")
+                results["background_refresh_keeps_evidence"] = True
                 await page.get_by_role("checkbox").check()
                 await page.get_by_role("button", name="确认误报并归档").click()
                 await expect(page.get_by_role("button", name="查询误报处置记录")).to_be_visible()
                 assert state["resolved"]["channelReference"] == "lookup-reference"
                 results["refund_conflict_uses_separate_resolution"] = True
+                await page.goto(base + "/admin/pc/?view=treasury&fundsTab=account")
+                await page.get_by_role("button", name="下一页", exact=True).last.click()
+                previous = page.get_by_role("button", name="上一页", exact=True).last
+                await expect(previous).to_be_enabled()
+                state["pending_total"] = 20
+                await refresh.click()
+                await expect(previous).to_be_disabled()
+                await expect(page.get_by_text("没有待核验账户", exact=True)).to_have_count(0)
+                results["pending_queue_returns_to_valid_page"] = True
                 state["withdrawals"] = []
                 results["payout_owner_contrast_across_desktop_and_mobile"] = True
 

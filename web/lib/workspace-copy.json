@@ -1,4 +1,6 @@
 {
+  "禁止再次付款，仅登记渠道已确认的结果。": "Do not pay again. Record only a confirmed provider outcome.",
+  "已暂停新付款，请核查后处理驳回。": "New payments are paused. Review before rejecting this request.",
   "持续时间（分钟）": "Duration (minutes)",
   "负责核对": "Assigned reviewer",
   "尚未领取": "Unassigned",
@@ -40,7 +42,6 @@
   "对账导出": "Export reconciliation",
   "对账文件已生成": "Reconciliation file generated",
   "导出失败，请重试": "Export failed. Try again.",
-  "尚未领取": "Unassigned",
   "已复制付款账户": "Payout account copied",
   "已提交，等待管理员核验支付保管凭据": "Submitted for administrator verification.",
   "已核对的渠道失败凭据": "Verified channel failure reference",
@@ -477,5 +478,19 @@
   "渠道退款流水": "Refund transaction",
   "实际归属订单": "Owning order",
   "未查到处置记录或读取失败": "No resolution found or unavailable",
-  "团队业绩按出单时归属统计，退款冲减原团队。": "Sales and refunds use the team recorded at the time of the order."
+  "团队业绩按出单时归属统计，退款冲减原团队。": "Sales and refunds use the team recorded at the time of the order.",
+  "确认重新提交": "Confirm resubmission",
+  "请重新选择并核对收款账户。": "Select and verify the payout account again.",
+  "该账户已暂停付款，请联系平台核实。": "Payouts are paused for this account. Contact support.",
+  "编号尾号": "ID ending in",
+  "未查到原申请。请核对金额与账户，确认后才能重新提交。": "No request found. Check the amount and account before confirming resubmission.",
+  "历史收款账户需复核，禁止发起新付款。": "This legacy destination needs review. Do not send payment.",
+  "收款账户暂不可用，重试": "Payout accounts unavailable. Retry",
+  "支付归属冲突 · 核对渠道记录": "Payment conflict · Verify ownership",
+  "已向渠道确认付款属于另一订单，此通知为误报。": "I verified with the provider that this payment belongs to the other order and the notification is incorrect.",
+  "渠道支付流水": "Payment transaction",
+  "接手核对": "Take over review",
+  "领取核对": "Claim review",
+  "仅当前经办人可以结案。": "Only the assigned reviewer can close this case.",
+  "核对状态已变化或读取失败，请刷新。": "Review changed or unavailable. Refresh to check."
 }

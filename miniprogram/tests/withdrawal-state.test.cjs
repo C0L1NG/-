@@ -99,7 +99,7 @@ test("unknown withdrawal survives reload, locks its payload and looks up instead
   };
   const first = mount(request, storage);
   first.data.amount = "10.00";
-  first.data.accountId = "own-account";
+  first.data.accountId = "11111111-1111-4111-8111-111111111111";
   await first.submit();
   assert.equal(first.data.recovering, true);
   first.onAmount({ detail: { value: "20.00" } });
@@ -132,7 +132,7 @@ test("a late result from another account cannot erase the current account draft"
   await tick();
   const other = {
     amount: "99.00",
-    accountId: "account-b",
+    accountId: "11111111-1111-4111-8111-222222222222",
     idempotencyKey: "intent-account-b",
   };
   storage.set("agent_user_id", "other");
@@ -241,7 +241,7 @@ test("a failed draft write leaves the amount editable and sends no request", () 
     requests++;
   }, storage);
   page.data.amount = "10.00";
-  page.data.accountId = "own-account";
+  page.data.accountId = "11111111-1111-4111-8111-111111111111";
   page.submit();
   assert.match(page.data.error, /本次请求尚未发送/);
   assert.equal(page.data.busy, false);
@@ -385,7 +385,11 @@ test("a retired draft cannot fall back to a replacement or post again", async ()
   const storage = new Map([
     [
       "agent_withdrawal_intent:qa-user",
-      { idempotencyKey: "key", amount: "10.00", accountId: "old222222" },
+      {
+        idempotencyKey: "intent-123456",
+        amount: "10.00",
+        accountId: "11111111-1111-4111-8111-222222222222",
+      },
     ],
   ]);
   let posts = 0;
@@ -403,4 +407,68 @@ test("a retired draft cannot fall back to a replacement or post again", async ()
   assert.equal(posts, 0);
   assert.equal(page.data.accountId, "");
   assert.equal(page.data.recovering, false);
+});
+
+test("editing survives a same-label replacement without silently selecting it", async () => {
+  let id = "old";
+  const sent = [];
+  const page = mount(async (path, o) => {
+    if (o?.method === "POST") {
+      sent.push(o.data);
+      return { status: "pending" };
+    }
+    if (path.endsWith("payout-accounts"))
+      return { items: [{ id, label: "same", verified: true }] };
+    return { items: [], total: 0, balance: "100.00" };
+  });
+  await page.onShow();
+  page.onAmount({ detail: { value: "19.99" } });
+  page.onHide();
+  id = "replacement";
+  await page.onShow();
+  await page.load();
+  assert.equal(page.data.amount, "19.99");
+  assert.equal(page.data.accountId, "");
+  await page.submit();
+  assert.equal(sent.length, 0);
+  page.selectAccount({ detail: { value: 0 } });
+  await page.submit();
+  assert.equal(sent[0].accountId, "replacement");
+});
+test("only explicit re-confirmation after a missing lookup can send the saved request", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const key = "agent_withdrawal_intent:qa-user",
+    draft = {
+      accountId: id,
+      amount: "5.00",
+      idempotencyKey: "intent-draft-01",
+    };
+  const storage = new Map([[key, draft]]);
+  let posts = 0;
+  const page = mount(async (path, o) => {
+    if (o?.method === "POST") {
+      posts++;
+      assert.deepEqual(o.data, draft);
+      return { status: "pending" };
+    }
+    if (path.includes("withdrawal-intents"))
+      throw { statusCode: 404, data: { code: "WITHDRAWAL_INTENT_NOT_FOUND" } };
+    if (path.endsWith("payout-accounts"))
+      return { items: [{ id, label: "same", verified: true }] };
+    return { items: [], total: 0, balance: "100.00" };
+  }, storage);
+  await page.onShow();
+  await page.submit();
+  await page.submit();
+  assert.equal(posts, 0);
+  assert.equal(page.data.confirmKey, draft.idempotencyKey);
+  await page.confirmResubmit();
+  assert.equal(posts, 1);
+  assert.equal(storage.has(key), false);
+  storage.set(key, { idempotencyKey: "malformed" });
+  await page.onShow();
+  await page.submit();
+  assert.equal(posts, 1);
+  assert.equal(page.data.storageFailed, true);
+  assert.equal(storage.get(key).idempotencyKey, "malformed");
 });

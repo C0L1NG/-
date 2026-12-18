@@ -6,7 +6,10 @@ import {
   type WithdrawalIntent,
 } from "@/lib/withdrawal-intent";
 
-import { matchesWithdrawal } from "../../design/withdrawal-recovery.cjs";
+import {
+  matchesWithdrawal,
+  selectDestination,
+} from "../../design/withdrawal-recovery.cjs";
 import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { useEffect, useRef, useState } from "react";
 import { AgentApiError, apiPost, payoutBlockMessages } from "@/lib/api";
@@ -54,6 +57,21 @@ export function WithdrawalPanel({
   const [storageRetry, setStorageRetry] = useState(0);
   const [walletFailed, setWalletFailed] = useState(false);
   const submitting = useRef(false);
+  const editing = useRef(false);
+  const [missingKey, setMissingKey] = useState("");
+  const [reselect, setReselect] = useState(false);
+  const activeAccount = accounts.find((x) => x.verified && x.id === accountId);
+  const mayResend = Boolean(
+    intent &&
+      missingKey === intent.idempotencyKey &&
+      activeAccount &&
+      activeAccount.id === intent.accountId &&
+      !loading &&
+      !walletFailed &&
+      wallet &&
+      !wallet.blockReason &&
+      !conflict,
+  );
   function forgetSavedIntent(key: string, pending: WithdrawalIntent) {
     try {
       const saved = readWithdrawalIntent(key);
@@ -87,6 +105,9 @@ export function WithdrawalPanel({
       return;
     }
     if (!forgetSavedIntent(key, pending)) return;
+    setMissingKey("");
+    editing.current = false;
+    setReselect(false);
     setIntent(null);
     setAmount("");
     setError("");
@@ -112,6 +133,7 @@ export function WithdrawalPanel({
       return;
     }
     setConflict(false);
+    setMissingKey("");
     setRestoredKey(storageKey);
     setIntent(pending);
     setReceipt(null);
@@ -174,16 +196,18 @@ export function WithdrawalPanel({
         if (!owner || !/^[a-f0-9-]{36}$/i.test(owner))
           throw new Error("暂时无法读取账户，请刷新重试。");
         const key = `withdrawal-intent:${scope}:${owner}`;
-        if (activeStorageKey.current !== key) setBusy(false);
+        const switched = activeStorageKey.current !== key;
+        if (switched) {
+          setBusy(false);
+          editing.current = false;
+          setReselect(false);
+          setMissingKey("");
+        }
         activeStorageKey.current = key;
         setStorageKey(key);
         setAccounts(x.items);
         setAccountId((old) =>
-          x.items.some(
-            (item: PayoutAccountData) => item.id === old && item.verified,
-          )
-            ? old
-            : x.items.find((i: PayoutAccountData) => i.verified)?.id || "",
+          selectDestination(x.items, switched ? "" : old, editing.current),
         );
         setWallet(y);
       })
@@ -200,6 +224,11 @@ export function WithdrawalPanel({
   }, [demo, scope, revision, refreshKey]);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const resend =
+      (e.nativeEvent as SubmitEvent).submitter?.getAttribute("data-action") ===
+      "resend";
+    if (resend && !mayResend) return;
+    setMissingKey("");
     setError("");
     setReceipt(null);
     if (
@@ -221,7 +250,7 @@ export function WithdrawalPanel({
       !intent &&
       (!/^\d{1,16}(\.\d{1,2})?$/.test(amount) ||
         !/[1-9]/.test(amount) ||
-        !accountId)
+        !activeAccount)
     ) {
       setError("请输入最多两位小数的金额，并选择已验证账户");
       return;
@@ -248,7 +277,12 @@ export function WithdrawalPanel({
           let pending: WithdrawalIntent;
           try {
             saved = readWithdrawalIntent(storageKey);
-            if (saved && saved.idempotencyKey !== intent?.idempotencyKey) {
+            if (
+              saved &&
+              (!intent ||
+                saved.idempotencyKey !== intent.idempotencyKey ||
+                !matchesWithdrawal(saved, intent))
+            ) {
               setStorageRetry((value) => value + 1);
               return;
             }
@@ -272,7 +306,7 @@ export function WithdrawalPanel({
             return;
           }
           setIntent(pending);
-          await submitSaved(pending, Boolean(saved));
+          await submitSaved(pending, Boolean(saved), resend);
         },
       );
     } catch {
@@ -283,7 +317,11 @@ export function WithdrawalPanel({
       if (activeStorageKey.current === storageKey) setBusy(false);
     }
   }
-  async function submitSaved(pending: WithdrawalIntent, recover: boolean) {
+  async function submitSaved(
+    pending: WithdrawalIntent,
+    recover: boolean,
+    resend: boolean,
+  ) {
     let posted = false;
     try {
       const existing = recover
@@ -299,8 +337,15 @@ export function WithdrawalPanel({
           if (!forgetSavedIntent(storageKey, pending)) return;
           setIntent(null);
           setAmount("");
+          editing.current = true;
+          setReselect(true);
           setAccountId("");
           setError("未查到原申请，原账户已不可用。请重新选择收款账户。");
+          return;
+        }
+        if (!resend) {
+          setMissingKey(pending.idempotencyKey);
+          setError("未查到原申请。请核对金额与账户，确认后才能重新提交。");
           return;
         }
       }
@@ -376,8 +421,12 @@ export function WithdrawalPanel({
           {t("收款账户")}
           <select
             value={intent?.accountId ?? accountId}
-            disabled={Boolean(intent)}
-            onChange={(e) => setAccountId(e.target.value)}
+            disabled={Boolean(intent) || busy || loading}
+            onChange={(e) => {
+              editing.current = true;
+              setReselect(false);
+              setAccountId(e.target.value);
+            }}
             className={field + " mt-2"}
           >
             <option value="">{t("选择已验证收款账户")}</option>
@@ -395,11 +444,17 @@ export function WithdrawalPanel({
                 <option key={x.id} value={x.id}>
                   {x.provider === "wechat" && x.label === "本人微信零钱"
                     ? t(x.label)
-                    : x.label}
+                    : x.label}{" "}
+                  · {t("编号尾号")} {x.id.slice(-6)}
                 </option>
               ))}
           </select>
         </label>
+        {!intent && !loading && !accountId && (reselect || editing.current) && (
+          <p role="alert" className="text-sm text-[var(--warning)]">
+            {t("请重新选择并核对收款账户。")}
+          </p>
+        )}
         {intent &&
           !loading &&
           !walletFailed &&
@@ -421,8 +476,11 @@ export function WithdrawalPanel({
             required
             inputMode="decimal"
             value={amount}
-            readOnly={Boolean(intent)}
-            onChange={(e) => setAmount(e.target.value)}
+            readOnly={Boolean(intent) || busy}
+            onChange={(e) => {
+              editing.current = true;
+              setAmount(e.target.value);
+            }}
             placeholder="0.00"
             className={field + " mt-2 font-mono"}
           />
@@ -528,6 +586,16 @@ export function WithdrawalPanel({
               ? t("核对上次申请结果")
               : t("提交提现申请")}
         </button>
+        {mayResend && (
+          <button
+            type="submit"
+            data-action="resend"
+            disabled={busy}
+            className={primary}
+          >
+            {t("确认重新提交")}
+          </button>
+        )}
         <p className="text-xs leading-5 text-[var(--agent-muted,var(--console-muted))]">
           {t("申请成功不代表渠道付款完成。请在提现记录中查看处理状态。")}
         </p>

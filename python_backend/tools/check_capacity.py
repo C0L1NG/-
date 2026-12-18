@@ -10,37 +10,97 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
+from sqlalchemy import event
+from sqlalchemy.orm import Session
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from app.commission import process_order_commission  # noqa: E402
 from app.exports import stream_audit_csv  # noqa: E402
 from app.models import Order, User, Wallet  # noqa: E402
+from app.payments import PaymentNotice, accept_payment_notice  # noqa: E402
 from app.queries.admin_network import network_page  # noqa: E402
 from app.reconciliation import reconcile  # noqa: E402
 from tools.test_database import temporary_database  # noqa: E402
 
 
-async def synthetic_orders(factory, count):
+def p95(samples):
+    return (
+        round(sorted(samples)[min(len(samples) - 1, int(len(samples) * 0.95))], 2)
+        if samples
+        else None
+    )
+
+
+def observe(engine):
+    # Local benchmark engine only. The connection timing includes pre-ping and
+    # transaction setup, so it is an upper bound on pool queueing time.
+    acquisition, queries, locks = [], [], []
+
+    def begin(session, transaction):
+        if not transaction.nested and transaction.parent is None:
+            session.info["started"] = time.perf_counter()
+
+    def connected(session, transaction, connection):
+        start = session.info.pop("started", None)
+        if start is not None and connection.engine is engine:
+            acquisition.append((time.perf_counter() - start) * 1000)
+
+    def before(conn, cursor, statement, params, ctx, many):
+        ctx.benchmark_start = time.perf_counter()
+
+    def after(conn, cursor, statement, params, ctx, many):
+        duration = (time.perf_counter() - ctx.benchmark_start) * 1000
+        queries.append(duration)
+        if "FOR UPDATE" in statement or "pg_advisory_xact_lock" in statement:
+            locks.append(duration)
+
+    hooks = [
+        (Session, "after_transaction_create", begin),
+        (Session, "after_begin", connected),
+        (engine, "before_cursor_execute", before),
+        (engine, "after_cursor_execute", after),
+    ]
+    for hook in hooks:
+        event.listen(*hook)
+
+    def finish():
+        for hook in hooks:
+            event.remove(*hook)
+        return {
+            "transactionToConnectionP95Ms": p95(acquisition),
+            "statementP95Ms": p95(queries),
+            "lockingStatementP95Ms": p95(locks),
+            "statementCount": len(queries),
+        }
+
+    return finish
+
+
+async def synthetic_orders(factory, count, teams=1, hot=False):
     async with factory() as session:
         async with session.begin():
-            root = User(referral_code="capacity-root-" + uuid.uuid4().hex)
-            session.add(root)
+            roots = [User(referral_code="capacity-root-" + uuid.uuid4().hex) for _ in range(teams)]
+            session.add_all(roots)
             await session.flush()
-            agents = [
-                root,
-                *[
-                    User(referral_code="capacity-" + uuid.uuid4().hex, parent_id=root.id)
-                    for _ in range(10)
-                ],
+            children = [
+                User(referral_code="capacity-" + uuid.uuid4().hex, parent_id=root.id)
+                for _ in range(10)
+                for root in roots
             ]
-            session.add_all(agents[1:])
+            session.add_all(children)
             await session.flush()
+            agents = roots + children
             session.add_all(Wallet(user_id=agent.id) for agent in agents)
             orders = [
                 Order(
                     order_no="CAP-" + uuid.uuid4().hex,
                     customer_id="synthetic",
-                    promoter_id=agents[index % len(agents)].id,
+                    promoter_id=(
+                        children[0]
+                        if hot and index % 5
+                        else agents[(index // 5 if hot else index) % len(agents)]
+                    ).id,
                     total_amount=Decimal("250.00"),
                     profit_amount=Decimal("100.00"),
                     payment_status="paid",
@@ -53,21 +113,44 @@ async def synthetic_orders(factory, count):
             return [str(order.id) for order in orders]
 
 
-async def run(count, concurrency, output):
+async def run(count, concurrency, output, teams=1, hot=False, refund_every=0):
     async with temporary_database() as factory:
-        ids = await synthetic_orders(factory, count)
+        ids = await synthetic_orders(factory, count, teams, hot)
         limiter = asyncio.Semaphore(concurrency)
         timings = []
 
-        async def settle(order_id):
+        refunds = []
+
+        async def settle(index, order_id):
             async with limiter:
                 started = time.perf_counter()
                 await process_order_commission(order_id, factory)
                 timings.append((time.perf_counter() - started) * 1000)
 
+                if refund_every and index % refund_every == 0:
+                    started = time.perf_counter()
+                    await accept_payment_notice(
+                        PaymentNotice(
+                            provider="capacity",
+                            eventId=uuid.uuid4().hex,
+                            orderId=order_id,
+                            type="refunded",
+                            transactionId="refund-" + uuid.uuid4().hex,
+                            amount=Decimal("250.00"),
+                        ),
+                        factory,
+                    )
+                    refunds.append((time.perf_counter() - started) * 1000)
+
+        finish = observe(factory.kw["bind"].sync_engine)
         start = time.perf_counter()
-        await asyncio.gather(*(settle(order_id) for order_id in ids))
-        elapsed = time.perf_counter() - start
+        try:
+            async with asyncio.TaskGroup() as group:
+                for index, order_id in enumerate(ids, 1):
+                    group.create_task(settle(index, order_id))
+        finally:
+            elapsed = time.perf_counter() - start
+            metrics = finish()
         start = time.perf_counter()
         issues = await reconcile(factory)
         audit_ms = (time.perf_counter() - start) * 1000
@@ -84,6 +167,10 @@ async def run(count, concurrency, output):
         timings.sort()
         result = {
             "environment": "synthetic disposable PostgreSQL, local machine; not production capacity",
+            **metrics,
+            "hotAgent": hot,
+            "refundCount": len(refunds),
+            "refundP95Ms": p95(refunds),
             "orders": count,
             "concurrency": concurrency,
             "settlementSeconds": round(elapsed, 3),
@@ -106,8 +193,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--orders", type=int, default=200)
     parser.add_argument("--concurrency", type=int, default=8)
+    parser.add_argument("--teams", type=int, default=1)
+    parser.add_argument("--hot", action="store_true", help="Route 80%% of orders to one agent")
+    parser.add_argument("--refund-every", type=int, default=0)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if not 1 <= args.orders <= 10000 or not 1 <= args.concurrency <= 32:
         parser.error("orders: 1..10000, concurrency: 1..32")
-    asyncio.run(run(args.orders, args.concurrency, args.output))
+    if not 1 <= args.teams <= 100 or args.refund_every < 0:
+        parser.error("teams: 1..100, refund-every: 0 or higher")
+    asyncio.run(
+        run(args.orders, args.concurrency, args.output, args.teams, args.hot, args.refund_every)
+    )

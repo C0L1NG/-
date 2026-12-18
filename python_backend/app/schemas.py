@@ -245,7 +245,12 @@ class WalletState(Contract):
 
 class WithdrawalEligibility(WalletState):
     blockReason: (
-        Literal["REFUND_REVIEW_REQUIRED", "REFUND_DEBT_BLOCKS_PAYOUT", "INSUFFICIENT_BALANCE"]
+        Literal[
+            "REFUND_REVIEW_REQUIRED",
+            "REFUND_DEBT_BLOCKS_PAYOUT",
+            "INSUFFICIENT_BALANCE",
+            "PAYOUT_SUSPENDED",
+        ]
         | None
     )
 
@@ -355,6 +360,10 @@ class ChannelEvidence(Contract):
 
 
 class PayoutReviewDetails(PayoutDetails):
+    canStart: bool
+    canRecordOutcome: bool
+    canReject: bool
+    canAddEvidence: bool
     movementMismatch: bool
     channelEvidence: list[ChannelEvidence]
     legacyRecord: bool
@@ -366,7 +375,11 @@ class PayoutReviewDetails(PayoutDetails):
     canTakeOver: bool
     payoutBlockReason: (
         Literal[
-            "REFUND_REVIEW_REQUIRED", "REFUND_DEBT_BLOCKS_PAYOUT", "ACCOUNT_RECONCILIATION_REQUIRED"
+            "REFUND_REVIEW_REQUIRED",
+            "REFUND_DEBT_BLOCKS_PAYOUT",
+            "ACCOUNT_RECONCILIATION_REQUIRED",
+            "PAYOUT_SUSPENDED",
+            "LEGACY_DESTINATION_REVIEW",
         ]
         | None
     ) = None

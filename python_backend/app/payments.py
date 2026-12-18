@@ -11,10 +11,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .commission import settle_locked_order
 from .db import posting_time
+from .domains.channel_conflicts import CONFLICT_CODES, quarantine
 from .errors import APIError
 from .models import (
     CommissionLog,
@@ -217,8 +219,8 @@ async def process_payment_inbox(
             notice = PaymentNotice.model_validate(inbox.payload)
             if inbox.status == "processed":
                 return {"status": "already_processed", "orderId": str(notice.orderId)}
-            if inbox.last_error == "REFUND_ORDER_CONFLICT" and notice.type == "refunded":
-                raise APIError(409, "REFUND_ORDER_CONFLICT")
+            if inbox.last_error in CONFLICT_CODES:
+                raise APIError(409, inbox.last_error)
             if due_only and (
                 inbox.attempts >= 20 or inbox.next_attempt_at > datetime.now(timezone.utc)
             ):
@@ -237,6 +239,8 @@ async def process_payment_inbox(
                 if inbox.last_error == "REFUND_ORDER_CONFLICT" and notice.type == "paid":
                     # A refund received before payment must be resolved on its own inbox entry.
                     inbox.last_error = "REFUND_REVIEW_REQUIRED"
+                if inbox.last_error in CONFLICT_CODES:
+                    await quarantine(session, inbox)
                 if isinstance(exc, APIError) and exc.code == "INVALID_PAYMENT_REFERENCE":
                     # Preserve invalid evidence for audit, but do not auto-retry it.
                     inbox.attempts = max(inbox.attempts, 20)
@@ -276,6 +280,13 @@ async def apply_payment_notice(notice: PaymentNotice, payload_hash: str, session
         raise APIError(400, "INVALID_PAYMENT_REFERENCE")
     posted_at = await posting_time(session)
     if notice.type == "paid":
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
+            {"key": "charge:" + reference},
+        )
+        owner = await session.scalar(select(Order.id).where(Order.payment_reference == reference))
+        if owner is not None and owner != order.id:
+            raise APIError(409, "PAYMENT_ORDER_CONFLICT")
         if order.payment_reference and order.payment_reference != reference:
             raise APIError(409, "PAYMENT_REFERENCE_CONFLICT")
         if order.payment_status == PaymentStatus.REFUNDED:
@@ -287,7 +298,17 @@ async def apply_payment_notice(notice: PaymentNotice, payload_hash: str, session
             order.payment_status = PaymentStatus.PAID
             order.payment_reference = reference
             order.paid_at = order.paid_at or posted_at
-            await session.flush()
+            try:
+                await session.flush()
+            except IntegrityError as exc:
+                # Older workers may not yet participate in the charge advisory lock.
+                source = getattr(exc.orig, "__cause__", None) or exc.orig
+                if (
+                    getattr(source, "sqlstate", None) == "23505"
+                    and getattr(source, "constraint_name", None) == "orders_payment_reference_key"
+                ):
+                    raise APIError(409, "PAYMENT_ORDER_CONFLICT") from exc
+                raise
             refund_payload = await pending_refund(session, order)
             if order.refund_pending or refund_payload:
                 if refund_payload is None:
@@ -324,7 +345,7 @@ async def retry_payment_inbox(session_factory, limit=100):
                 .where(
                     PaymentInbox.status != "processed",
                     PaymentInbox.attempts < 20,
-                    PaymentInbox.last_error.is_distinct_from("REFUND_ORDER_CONFLICT"),
+                    *(PaymentInbox.last_error.is_distinct_from(code) for code in CONFLICT_CODES),
                     PaymentInbox.next_attempt_at <= datetime.now(timezone.utc),
                 )
                 .order_by(PaymentInbox.next_attempt_at, PaymentInbox.id)

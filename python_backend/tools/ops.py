@@ -17,6 +17,7 @@ from app.models import (
     AuthRateLimit,
     Order,
     PaymentStatus,
+    PayoutControl,
     ReconciliationCase,
     SettlementStatus,
     User,
@@ -93,6 +94,30 @@ async def run(args):
                         )
                         for case_id in in_flight:
                             print(f"Processing withdrawal requires handoff: {case_id}")
+                    preview = (
+                        await session.execute(
+                            select(Withdrawal.status, func.count(), func.sum(Withdrawal.amount))
+                            .where(
+                                Withdrawal.user_id == user.id,
+                                Withdrawal.status.in_(["pending", "processing"]),
+                            )
+                            .group_by(Withdrawal.status)
+                        )
+                    ).all()
+                    for status, count, amount in preview:
+                        print(f"{status} withdrawals {count} · CNY {amount}")
+                    if args.preview:
+                        return
+                    if args.payouts:
+                        control = await session.get(PayoutControl, user.id)
+                        if not control:
+                            control = PayoutControl(user_id=user.id)
+                            session.add(control)
+                        control.paused = args.payouts == "pause"
+                        control.updated_at = func.clock_timestamp()
+                    if args.active is None:
+                        print("Login status unchanged")
+                        return
                     user.is_active = args.active == "true"
                     user.token_version += 1
             print("Account status updated; existing sessions revoked")
@@ -165,7 +190,9 @@ if __name__ == "__main__":
     recover.add_argument("--limit", type=int, default=100)
     status = sub.add_parser("account-status")
     status.add_argument("--user-id", required=True)
-    status.add_argument("--active", choices=["true", "false"], required=True)
+    status.add_argument("--active", choices=["true", "false"])
+    status.add_argument("--preview", action="store_true")
+    status.add_argument("--payouts", choices=["pause", "resume"])
     sub.add_parser("reconcile")
     sub.add_parser("cleanup-tickets")
     raise SystemExit(asyncio.run(run(parser.parse_args())))

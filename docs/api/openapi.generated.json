@@ -610,7 +610,8 @@
                 "enum": [
                   "REFUND_REVIEW_REQUIRED",
                   "REFUND_DEBT_BLOCKS_PAYOUT",
-                  "INSUFFICIENT_BALANCE"
+                  "INSUFFICIENT_BALANCE",
+                  "PAYOUT_SUSPENDED"
                 ],
                 "type": "string"
               },
@@ -2074,8 +2075,24 @@
             "title": "Amount",
             "type": "string"
           },
+          "canAddEvidence": {
+            "title": "Canaddevidence",
+            "type": "boolean"
+          },
+          "canRecordOutcome": {
+            "title": "Canrecordoutcome",
+            "type": "boolean"
+          },
+          "canReject": {
+            "title": "Canreject",
+            "type": "boolean"
+          },
           "canReview": {
             "title": "Canreview",
+            "type": "boolean"
+          },
+          "canStart": {
+            "title": "Canstart",
             "type": "boolean"
           },
           "canTakeOver": {
@@ -2159,7 +2176,9 @@
                 "enum": [
                   "REFUND_REVIEW_REQUIRED",
                   "REFUND_DEBT_BLOCKS_PAYOUT",
-                  "ACCOUNT_RECONCILIATION_REQUIRED"
+                  "ACCOUNT_RECONCILIATION_REQUIRED",
+                  "PAYOUT_SUSPENDED",
+                  "LEGACY_DESTINATION_REVIEW"
                 ],
                 "type": "string"
               },
@@ -2237,6 +2256,10 @@
           "frozenBalance",
           "payoutBlocked",
           "history",
+          "canStart",
+          "canRecordOutcome",
+          "canReject",
+          "canAddEvidence",
           "movementMismatch",
           "channelEvidence",
           "legacyRecord",
@@ -3140,7 +3163,8 @@
                 "enum": [
                   "REFUND_REVIEW_REQUIRED",
                   "REFUND_DEBT_BLOCKS_PAYOUT",
-                  "INSUFFICIENT_BALANCE"
+                  "INSUFFICIENT_BALANCE",
+                  "PAYOUT_SUSPENDED"
                 ],
                 "type": "string"
               },
@@ -4944,7 +4968,7 @@
     },
     "/api/admin/payment-events/{event_id}/resolution": {
       "get": {
-        "operationId": "refund_review_api_admin_payment_events__event_id__resolution_get",
+        "operationId": "channel_review_api_admin_payment_events__event_id__resolution_get",
         "parameters": [
           {
             "in": "path",
@@ -4968,11 +4992,14 @@
                         "type": "string"
                       },
                       {
+                        "type": "boolean"
+                      },
+                      {
                         "type": "null"
                       }
                     ]
                   },
-                  "title": "Response Refund Review Api Admin Payment Events  Event Id  Resolution Get",
+                  "title": "Response Channel Review Api Admin Payment Events  Event Id  Resolution Get",
                   "type": "object"
                 }
               }
@@ -5085,7 +5112,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Refund Review",
+        "summary": "Channel Review",
         "tags": [
           "financial lifecycle"
         ]
@@ -5093,7 +5120,7 @@
     },
     "/api/admin/payment-events/{event_id}/resolve": {
       "post": {
-        "operationId": "resolve_refund_api_admin_payment_events__event_id__resolve_post",
+        "operationId": "resolve_channel_conflict_api_admin_payment_events__event_id__resolve_post",
         "parameters": [
           {
             "in": "path",
@@ -5124,7 +5151,7 @@
                   "additionalProperties": {
                     "type": "string"
                   },
-                  "title": "Response Resolve Refund Api Admin Payment Events  Event Id  Resolve Post",
+                  "title": "Response Resolve Channel Conflict Api Admin Payment Events  Event Id  Resolve Post",
                   "type": "object"
                 }
               }
@@ -5237,7 +5264,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Resolve Refund",
+        "summary": "Resolve Channel Conflict",
         "tags": [
           "financial lifecycle"
         ]

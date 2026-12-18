@@ -43,6 +43,12 @@ async def persist_reconciliation(factory, issues, observed_at=None):
             else:
                 latest.last_success_at, latest.updated_at = observed_at, now
             rows = (await session.scalars(select(ReconciliationCase))).all()
+            # Inbox cases open/close transactionally. A late worker snapshot
+            # must neither reopen resolved cases nor close a new assignment.
+            for item in rows:
+                if item.inbox_id is not None:
+                    active.pop(item.id, None)
+            rows = [item for item in rows if item.inbox_id is None]
             by_id = {item.id: item for item in rows}
             for key, detail in active.items():
                 item = by_id.get(key)

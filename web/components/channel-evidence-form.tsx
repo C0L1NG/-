@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiPost } from "@/lib/api";
 import { adminGet } from "@/lib/admin-api";
 import { useWorkspaceLanguage } from "@/lib/workspace-language";
@@ -9,11 +9,13 @@ const field =
   "block mt-1 w-full rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] px-3 py-2";
 export function ChannelEvidenceForm({
   path,
-  refund = false,
+  channel,
+  disabled = false,
   done,
 }: {
   path: string;
-  refund?: boolean;
+  channel?: "payment" | "refund";
+  disabled?: boolean;
   done: () => void;
 }) {
   const { t } = useWorkspaceLanguage();
@@ -24,7 +26,7 @@ export function ChannelEvidenceForm({
       className="space-y-3 text-sm"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (busy) return;
+        if (busy || disabled) return;
         const data = new FormData(e.currentTarget);
         setBusy(true);
         setFailed(false);
@@ -57,18 +59,20 @@ export function ChannelEvidenceForm({
       </label>
       <label className="flex items-start gap-2">
         <input className="mt-1" type="checkbox" required />
-        {refund
-          ? t("已向渠道确认退款属于另一订单，此通知为误报。")
-          : t("仅保存渠道凭据，维持当前冻结与审核状态。")}
+        {channel === "payment"
+          ? t("已向渠道确认付款属于另一订单，此通知为误报。")
+          : channel
+            ? t("已向渠道确认退款属于另一订单，此通知为误报。")
+            : t("仅保存渠道凭据，维持当前冻结与审核状态。")}
       </label>
       {failed && <p role="alert">{t("凭据未确认，请刷新后核对。")}</p>}
       <button
-        disabled={busy}
+        disabled={busy || disabled}
         className="rounded-full bg-[var(--action-bg)] px-4 py-2 font-bold text-[var(--action-text)] disabled:opacity-50"
       >
         {busy
           ? t("正在提交…")
-          : refund
+          : channel
             ? t("确认误报并归档")
             : t("保存渠道凭据")}
       </button>
@@ -76,49 +80,82 @@ export function ChannelEvidenceForm({
   );
 }
 
-type RefundRecord = Partial<ChannelEvidence> & {
+type ReviewRecord = Partial<ChannelEvidence> & {
   handler?: string | null;
+  caseId: string | null;
+  canResolve: boolean;
+  canClaim: boolean;
   elapsedMinutes: string;
   owningOrderId: string;
   transactionId: string;
 };
-export function RefundReview({
+export function ChannelReview({
   path,
   conflict,
+  payment,
+  refreshKey,
   done,
 }: {
   path: string;
   conflict: boolean;
+  payment: boolean;
+  refreshKey: number;
   done: () => void;
 }) {
   const { t } = useWorkspaceLanguage();
-  const [record, setRecord] = useState<RefundRecord>(),
+  const [record, setRecord] = useState<ReviewRecord>(),
     [error, setError] = useState(false),
     [busy, setBusy] = useState(false);
+  const [request, setRequest] = useState(0);
+  const reload = () => setRequest((n) => n + 1);
+  useEffect(() => {
+    if (!request) return;
+    const controller = new AbortController();
+    setBusy(true);
+    adminGet<ReviewRecord>(path + "/resolution", controller.signal)
+      .then((row) => {
+        if (controller.signal.aborted) return;
+        setRecord(row);
+        setError(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setBusy(false);
+      });
+    return () => controller.abort();
+  }, [request, refreshKey, path]);
+  async function claim() {
+    if (!record?.caseId || busy) return;
+    setBusy(true);
+    try {
+      await apiPost(
+        `/api/admin/reconciliation-cases/${record.caseId}/acknowledge`,
+        {},
+      );
+      reload();
+    } catch {
+      setError(true);
+      setBusy(false);
+    }
+  }
   return (
     <div className="w-full space-y-3 break-all text-sm">
-      {!record ? (
-        <button
-          className="underline"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError(false);
-            try {
-              setRecord(await adminGet<RefundRecord>(path + "/resolution"));
-            } catch {
-              setError(true);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {conflict ? t("退款归属冲突 · 核对渠道记录") : t("查询误报处置记录")}
+      {(!record || error) && (
+        <button className="underline" disabled={busy} onClick={reload}>
+          {conflict
+            ? payment
+              ? t("支付归属冲突 · 核对渠道记录")
+              : t("退款归属冲突 · 核对渠道记录")
+            : t("查询误报处置记录")}
         </button>
-      ) : (
+      )}
+      {record && (
         <>
           <p>
-            {t("渠道退款流水")} · {record.transactionId}
+            {payment ? t("渠道支付流水") : t("渠道退款流水")} ·{" "}
+            {record.transactionId}
           </p>
           <p>
             {t("实际归属订单")} · {record.owningOrderId}
@@ -133,19 +170,33 @@ export function RefundReview({
               · {record.reason}
             </p>
           ) : (
-            conflict && (
+            conflict &&
+            (record.canResolve ? (
               <ChannelEvidenceForm
-                refund
+                disabled={busy || error}
+                channel={payment ? "payment" : "refund"}
                 path={path + "/resolve"}
                 done={done}
               />
-            )
+            ) : record.canClaim ? (
+              <button
+                className="underline"
+                disabled={busy || error}
+                onClick={claim}
+              >
+                {record.handler ? t("接手核对") : t("领取核对")}
+              </button>
+            ) : (
+              <p>{t("仅当前经办人可以结案。")}</p>
+            ))
           )}
         </>
       )}
       {error && (
         <p role="alert">
-          {conflict ? t("读取失败") : t("未查到处置记录或读取失败")}
+          {conflict
+            ? t("核对状态已变化或读取失败，请刷新。")
+            : t("未查到处置记录或读取失败")}
         </p>
       )}
     </div>

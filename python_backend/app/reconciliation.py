@@ -4,7 +4,7 @@ from sqlalchemy import String, cast, exists, func, literal, or_, select, text, u
 from sqlalchemy.orm import aliased
 
 from .commission import calculate_order_commission
-from .domains.refund_conflicts import conflict_detail
+from .domains.channel_conflicts import CONFLICT_CODES
 from .domains.withdrawal.reconciliation import _check_withdrawal_states
 from .models import (
     CommissionLog,
@@ -14,6 +14,7 @@ from .models import (
     PaymentStatus,
     PlatformCommissionLog,
     PlatformWallet,
+    ReconciliationCase,
     Refund,
     SettlementStatus,
     User,
@@ -32,7 +33,7 @@ async def reconcile(session_factory, *, with_observed_at=False):
             await session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
             observed_at = await session.scalar(text("SELECT clock_timestamp()"))
             for check in (
-                _check_refund_conflicts,
+                _check_channel_conflicts,
                 _check_account_totals,
                 _check_movement_integrity,
                 _check_withdrawal_states,
@@ -43,13 +44,15 @@ async def reconcile(session_factory, *, with_observed_at=False):
     return (observed_at, discrepancies) if with_observed_at else discrepancies
 
 
-async def _check_refund_conflicts(session):
+async def _check_channel_conflicts(session):
     rows = await session.execute(
-        select(PaymentInbox.id, PaymentInbox.payload["orderId"].astext).where(
-            PaymentInbox.status == "failed", PaymentInbox.last_error == "REFUND_ORDER_CONFLICT"
-        )
+        select(PaymentInbox.id, ReconciliationCase.detail)
+        .outerjoin(ReconciliationCase, ReconciliationCase.inbox_id == PaymentInbox.id)
+        .where(PaymentInbox.status == "failed", PaymentInbox.last_error.in_(CONFLICT_CODES))
     )
-    return [conflict_detail(order_id, event_id) for event_id, order_id in rows]
+    return [
+        detail or f"Missing review case for payment event {event_id}" for event_id, detail in rows
+    ]
 
 
 async def _check_commission_movements(session):

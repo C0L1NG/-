@@ -1,11 +1,14 @@
 "use client";
 import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { useEffect, useState } from "react";
-import { RefundReview } from "./channel-evidence-form";
+import { ChannelReview } from "./channel-evidence-form";
 import { adminGet } from "@/lib/admin-api";
 import { apiPost } from "@/lib/api";
 import type { PaymentInboxPage } from "@/lib/api-contract.generated";
 import { demoPaymentEvents } from "@/lib/admin-finance-demo";
+function isConflict(code: string | null) {
+  return code === "REFUND_ORDER_CONFLICT" || code === "PAYMENT_ORDER_CONFLICT";
+}
 export function PaymentRecovery({
   demo = false,
   initialStatus,
@@ -22,6 +25,7 @@ export function PaymentRecovery({
     initialStatus ?? "",
   );
   useEffect(() => {
+    setData(null);
     setStatus(initialStatus ?? "");
     setPage(1);
   }, [initialStatus]);
@@ -39,7 +43,7 @@ export function PaymentRecovery({
       return;
     }
     let active = true;
-    setData(null);
+    // Keep keyed evidence forms mounted on background refresh.
     setError("");
     adminGet<PaymentInboxPage>(
       `/api/admin/payment-events?${new URLSearchParams({ page: String(page), pageSize: "20", ...(status ? { status } : {}) })}`,
@@ -83,6 +87,7 @@ export function PaymentRecovery({
           aria-label={t("筛选支付通知状态")}
           value={status}
           onChange={(event) => {
+            setData(null);
             setStatus(event.target.value as typeof status);
             setPage(1);
           }}
@@ -142,34 +147,39 @@ export function PaymentRecovery({
             </p>
           </div>
           {!demo &&
-            item.eventType === "refunded" &&
-            (item.lastError === "REFUND_ORDER_CONFLICT" ||
-              item.status === "processed") && (
-              <RefundReview
+            (isConflict(item.lastError) || item.status === "processed") && (
+              <ChannelReview
                 key={item.status}
                 path={`/api/admin/payment-events/${item.id}`}
-                conflict={item.lastError === "REFUND_ORDER_CONFLICT"}
+                conflict={isConflict(item.lastError)}
+                payment={item.eventType === "paid"}
+                refreshKey={refreshKey}
                 done={() => {
                   setRevision((x) => x + 1);
                   onComplete?.();
                 }}
               />
             )}
-          {item.status !== "processed" &&
-            item.lastError !== "REFUND_ORDER_CONFLICT" && (
-              <button
-                disabled={Boolean(busy) || demo}
-                onClick={() => retry(item.id)}
-                className="rounded-full bg-[var(--action-bg)] px-4 py-2 text-sm font-bold text-[var(--action-text)] disabled:opacity-40"
-              >
-                {busy === item.id ? t("恢复中…") : t("修复后重试")}
-              </button>
-            )}
+          {item.status !== "processed" && !isConflict(item.lastError) && (
+            <button
+              disabled={Boolean(busy) || demo}
+              onClick={() => retry(item.id)}
+              className="rounded-full bg-[var(--action-bg)] px-4 py-2 text-sm font-bold text-[var(--action-text)] disabled:opacity-40"
+            >
+              {busy === item.id ? t("恢复中…") : t("修复后重试")}
+            </button>
+          )}
         </div>
       ))}
       {data && (
         <div className="flex justify-end gap-4 text-sm">
-          <button disabled={page === 1} onClick={() => setPage((x) => x - 1)}>
+          <button
+            disabled={page === 1}
+            onClick={() => {
+              setData(null);
+              setPage((x) => x - 1);
+            }}
+          >
             {t("上一页")}
           </button>
           <span>
@@ -177,7 +187,10 @@ export function PaymentRecovery({
           </span>
           <button
             disabled={page * 20 >= data.total}
-            onClick={() => setPage((x) => x + 1)}
+            onClick={() => {
+              setData(null);
+              setPage((x) => x + 1);
+            }}
           >
             {t("下一页")}
           </button>

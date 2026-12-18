@@ -3,6 +3,8 @@ const { syncPrivacy } = require("../../services/privacy");
 const { request } = require("../../services/api");
 const {
   normalizeAmount,
+  validWithdrawalDraft,
+  selectDestination,
   matchesWithdrawal,
   isMissingWithdrawal,
   withdrawalBlockMessages,
@@ -11,6 +13,9 @@ localizedPage(
   {
     data: {
       hidden: true,
+      confirmKey: "",
+      editing: false,
+      needsSelection: false,
       accounts: [],
       rejectedAccounts: [],
       bankReference: "",
@@ -49,11 +54,14 @@ localizedPage(
           if (this._visible === false) return;
           const owner = wx.getStorageSync?.("agent_user_id");
           const key = owner ? `agent_withdrawal_intent:${owner}` : null;
+          this.setData({ confirmKey: "" });
           if (this.storageKey && this.storageKey !== key) {
             this.intent = null;
             this._request = (this._request || 0) + 1;
             this.setData({
               loading: false,
+              editing: false,
+              needsSelection: false,
               hasBank: false,
               accountLabel: "",
               actualAccountHint: "",
@@ -88,17 +96,32 @@ localizedPage(
             pending = this.storageKey
               ? wx.getStorageSync(this.storageKey)
               : null;
-            if (pending && typeof pending.idempotencyKey !== "string")
+            if (pending && !validWithdrawalDraft(pending))
               throw new Error("Invalid saved withdrawal");
           } catch (_) {
             this.setData({
               storageFailed: true,
+              recovering: false,
+              amount: "",
+              accountLabel: "",
+              accountId: "",
               error: "无法读取上次提现申请，请重试。",
             });
             return;
           }
           this.setData({ storageFailed: false });
-          if (pending && typeof pending.idempotencyKey === "string") {
+          if (!pending && this.intent) {
+            this.intent = null;
+            this.setData({
+              recovering: false,
+              conflict: false,
+              amount: "",
+              accountLabel: "",
+              accountId: "",
+              editing: false,
+            });
+          }
+          if (pending) {
             this.intent = pending;
             this.setData({
               amount: pending.amount,
@@ -133,10 +156,23 @@ localizedPage(
       ])
         .then(([result, eligibility]) => {
           if (!current()) return;
-          const accounts = result.items.filter((account) => account.verified);
-          const selected =
-            accounts.find((account) => account.id === this.data.accountId) ||
-            (this.intent ? null : accounts[0]);
+          const accounts = result.items
+            .filter((x) => x.verified)
+            .map((x) => ({
+              ...x,
+              displayLabel:
+                (x.label || "") +
+                " · " +
+                translate("编号尾号") +
+                " " +
+                x.id.slice(-6),
+            }));
+          const selectedId = selectDestination(
+            accounts,
+            this.intent?.accountId || this.data.accountId,
+            this.data.editing || !!this.intent || !!this.data.amount,
+          );
+          const selected = accounts.find((x) => x.id === selectedId);
           this.setData({
             accounts,
             activeBank:
@@ -149,8 +185,12 @@ localizedPage(
             ),
             hasBank: result.items.some((item) => item.provider === "bank"),
             accountId: this.intent?.accountId || selected?.id || "",
+            needsSelection:
+              !this.intent &&
+              !selected &&
+              (this.data.editing || !!this.data.amount),
             accountLabel:
-              selected?.label ||
+              selected?.displayLabel ||
               (this.intent ? "••••" + this.intent.accountId.slice(-6) : ""),
             walletFailed: false,
             wallet: {
@@ -238,16 +278,24 @@ localizedPage(
         .catch((e) => this.setData({ error: e.message }));
     },
     onAmount(e) {
-      if (this.intent) return;
-      this.setData({ amount: e.detail.value });
+      if (this.intent || this.data.busy) return;
+      this.setData({ amount: e.detail.value, editing: true });
     },
     selectAccount(e) {
-      if (this.intent) return;
+      if (this.intent || this.data.busy || this.data.loading) return;
       const account = this.data.accounts[Number(e.detail.value)];
       if (account)
-        this.setData({ accountId: account.id, accountLabel: account.label });
+        this.setData({
+          accountId: account.id,
+          accountLabel: account.displayLabel || account.label,
+          needsSelection: false,
+          editing: true,
+        });
     },
-    submit() {
+    confirmResubmit() {
+      return this.submit(true);
+    },
+    submit(resend = false) {
       if (this.data.busy || this.data.conflict || this.data.storageFailed)
         return;
       if (!this.intent && (this.data.walletFailed || this.data.loading)) return;
@@ -257,6 +305,12 @@ localizedPage(
         return this.setData({ error: "请先完成微信登录，再申请提现。" });
       const storageKey = this.storageKey;
       const wasRecovering = this.data.recovering;
+      const confirmed =
+        resend === true &&
+        wasRecovering &&
+        this.intent &&
+        this.data.confirmKey === this.intent.idempotencyKey;
+      this.setData({ confirmKey: "" });
       const current = () => this.storageKey === storageKey && !this._unloaded;
       if (
         !/^\d{1,16}(\.\d{1,2})?$/.test(this.data.amount) ||
@@ -270,7 +324,15 @@ localizedPage(
         idempotencyKey: `wx-${Date.now()}-${Math.random().toString(36).slice(2)}`,
       };
       try {
-        wx.setStorageSync(storageKey, pending);
+        const stored = wx.getStorageSync(storageKey);
+        if (
+          stored &&
+          (!validWithdrawalDraft(stored) ||
+            stored.idempotencyKey !== pending.idempotencyKey ||
+            !matchesWithdrawal(pending, stored))
+        )
+          return this.onShow();
+        if (!stored) wx.setStorageSync(storageKey, pending);
       } catch (_) {
         this.setData({
           error: "无法保存提现申请，本次请求尚未发送。请释放存储空间后重试。",
@@ -308,6 +370,8 @@ localizedPage(
               this.intent = null;
               this.setData({
                 recovering: false,
+                editing: true,
+                needsSelection: true,
                 amount: "",
                 accountId: "",
                 accountLabel: "",
@@ -317,7 +381,22 @@ localizedPage(
               });
               return null;
             }
+            if (this.data.wallet.blockReason) {
+              this.setData({ error: translate(this.data.wallet.blockMessage) });
+              return null;
+            }
+            if (!confirmed) {
+              this.setData({
+                confirmKey: pending.idempotencyKey,
+                error: translate(
+                  "未查到原申请。请核对金额与账户，确认后才能重新提交。",
+                ),
+              });
+              return null;
+            }
           }
+          if (wasRecovering && (!confirmedMissing || !confirmed))
+            throw new Error();
           submitted = true;
           return request("/api/agent/withdrawals", {
             method: "POST",
@@ -340,7 +419,12 @@ localizedPage(
           this.setData({ recovered: result });
           if (!this.clearSavedIntent(storageKey, pending)) return;
           this.intent = null;
-          this.setData({ amount: "", recovering: false, recovered: result });
+          this.setData({
+            amount: "",
+            recovering: false,
+            recovered: result,
+            editing: false,
+          });
           if (this._visible !== false) {
             return this.load();
           }

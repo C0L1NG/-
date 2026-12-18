@@ -601,7 +601,27 @@ class WorkerHealth(Base):
     updated_at: Mapped[datetime] = created_at()
 
 
+class DestinationHold(Base):
+    __tablename__ = "withdrawal_destination_holds"
+    withdrawal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("withdrawals.id", ondelete="RESTRICT"), primary_key=True
+    )
+    reason: Mapped[str] = mapped_column(String(64))
+
+
+class PayoutControl(Base):
+    __tablename__ = "payout_controls"
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), primary_key=True
+    )
+    paused: Mapped[bool] = mapped_column(Boolean)
+    updated_at: Mapped[datetime] = created_at()
+
+
 class ReconciliationCase(Base):
+    inbox_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("payment_inbox.id", ondelete="RESTRICT"), unique=True
+    )
     __tablename__ = "reconciliation_cases"
     __table_args__ = (
         Index("reconciliation_cases_status_idx", "status", "last_seen_at", "id"),

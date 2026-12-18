@@ -165,3 +165,24 @@ GROUP BY a.provider,a.status;
 - 提现单金额、钱包冻结流水或经办历史出现差异时，暂停普通审核。进入提现审核，按申请编号核实渠道结果，记录渠道查询凭据和说明，禁止填写银行卡号或密钥。归档不改余额、不解除冻结、不确认付款。保留原单、操作历史、凭据快照及经办人，转财务人工核查。不得通过重付、清空原字段或覆盖历史消除差异。
 - 支付恢复页的退款归属冲突已停止自动重试。逐笔比对通知订单、实际归属订单、渠道退款流水和原始渠道结果。仅当渠道确认该通知为误报时记录凭据并归档。其余待处理退款继续阻止提现。归档后可查操作者、时间和说明。若归属仍有争议，维持阻断并联系渠道。重新对账，核实平台和相关代理的提现资格。
 - 回退前保持停写。新迁移禁止删除审计证据。用备份在隔离环境还原，核对迁移版本、对账结果以及备份后收到的每笔渠道结果。若已出现新业务或凭据，先完成差异保全与补录方案，禁止直接覆盖生产库。
+
+## 20261216_review_controls 升级与交接
+
+1. 停止写入和恢复任务，备份并验证可还原。先按前一节清查缺少核验凭据的银行卡。升级后重新执行本手册的授权，运行角色仅需读取新增的两张表。独立运维角色另外需要对 payout_controls 的 INSERT 和 UPDATE 权限，以及原有账户管理权限。回退需还原已验证备份，禁止直接删除案件关联或历史冻结标记。
+2. 复核下列数量和金额，逐笔对照历史凭据和渠道状态。旧数据未记录停用原因，因此升级时已停用、未核验或作用域不符的收款账户关联的在途提现均禁止发起新付款。正常换卡发生在本次升级之后时，原提现仍绑定提交时已核验的账户。
+
+```sql
+SELECT w.status, w.account_scope, count(*), sum(w.amount)
+FROM withdrawal_destination_holds h JOIN withdrawals w ON w.id=h.withdrawal_id
+WHERE w.status IN ('pending','processing')
+GROUP BY w.status,w.account_scope;
+```
+
+3. 待审单核查后驳回，使用已核验账户重新申请。处理中单据以原提现 ID 查渠道，结果未知时保持冻结，明确成功或失败后据实登记。严禁改绑旧单或再次出款。账本与操作历史不一致时进入补证流程。
+4. 在 python_backend 下先运行 `python tools/ops.py account-status --user-id UUID --preview`，查看本人申请与经办数量。将 --preview 换成 `--payouts pause` 可保留登录并暂停新付款，换成 `--payouts resume` 可解除手动暂停。`--active false` 同时停用登录并阻止新付款。恢复登录不会清除手动暂停。运维变更应记录在外部工单中。
+5. 对支付或退款跨单冲突，在资金事件中领取核对，比较渠道流水与实际归属订单。经办人失效后由其他有效管理员明确接手。仅确认属于误报时由当前经办人填写核查凭据及说明归档。保留旧表名 refund_resolutions，按 inbox_id 和事件类型区分两类记录。结案后检查其他未处置退款，再运行对账。旧版自动重试任务须同步升级。
+
+## 压测与展示包
+
+- 使用隔离测试库执行 `python tools/check_capacity.py --teams 10 --hot --orders 200 --concurrency 8 --refund-every 4`。每四笔结算后发起一次全额退款，吞吐分母包含退款时间。transactionToConnectionP95Ms 包含连接获取和预检等开销，lockingStatementP95Ms 包含锁相关语句的完整执行时间，两者均不能当作纯等待时间。
+- 在项目根目录按锁文件安装前端依赖，确认提交通过验证，运行 `python scripts/build-showcase-release.py /tmp/folio-release-新版本号`。脚本从 HEAD 提取模板和共享界面，核验同步后使用本机已安装的 Web 依赖构建。输出必须是新目录。发布前检查其中的 release.json、三个角色入口及演示模式。仅发布该目录内容，发布后核对站点 /release.json 与提交号。不要直接发布旧的独立 showcase-site 工作目录。

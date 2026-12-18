@@ -1,4 +1,3 @@
-import hashlib
 import uuid
 from typing import Literal
 
@@ -7,13 +6,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
 from ..db import get_session
-from ..domains.refund_conflicts import conflict_detail, resolve_conflict
+from ..domains.channel_conflicts import CONFLICT_CODES, channel_owner, resolve_conflict
 from ..errors import APIError
 from ..models import (
     PaymentInbox,
     PayoutAccount,
     ReconciliationCase,
-    Refund,
     RefundResolution,
     User,
     Withdrawal,
@@ -116,25 +114,21 @@ async def retry_payment_event(
 
 
 @router.get("/api/admin/payment-events/{event_id}/resolution")
-async def refund_review(
+async def channel_review(
     event_id: uuid.UUID, _admin: uuid.UUID = Depends(current_admin_id), session=Depends(get_session)
-) -> dict[str, str | None]:
+) -> dict[str, str | bool | None]:
     event = await session.get(PaymentInbox, event_id)
-    if not event or event.payload["type"] != "refunded":
+    if not event:
         raise APIError(404, "PAYMENT_INBOX_NOT_FOUND")
     resolution = await session.get(RefundResolution, event_id)
-    if not resolution and event.last_error != "REFUND_ORDER_CONFLICT":
+    if not resolution and event.last_error not in CONFLICT_CODES:
         raise APIError(404, "NO_REFUND_CONFLICT")
-    key = event.provider + ":" + event.payload["transactionId"]
-    owner = (
-        resolution.owning_order_id
-        if resolution
-        else await session.scalar(select(Refund.order_id).where(Refund.payment_reference == key))
-    )
+    owner = resolution.owning_order_id if resolution else await channel_owner(session, event)
     if not owner:
         raise APIError(409, "REFUND_REVIEW_REQUIRED")
-    key = hashlib.sha256(conflict_detail(event.payload["orderId"], event.id).encode()).hexdigest()
-    case = await session.get(ReconciliationCase, key)
+    case = await session.scalar(
+        select(ReconciliationCase).where(ReconciliationCase.inbox_id == event_id)
+    )
     handler = (
         await session.get(User, case.acknowledged_by) if case and case.acknowledged_by else None
     )
@@ -144,6 +138,15 @@ async def refund_review(
         else await session.scalar(select(func.clock_timestamp()))
     )
     return {
+        "caseId": case.id if case else None,
+        "canResolve": bool(
+            case and case.status == "acknowledged" and case.acknowledged_by == _admin
+        ),
+        "canClaim": bool(
+            case
+            and case.status != "resolved"
+            and (not handler or not handler.is_active or handler.role.value != "admin")
+        ),
         "handler": (handler.display_name or str(handler.id)) if handler else None,
         "elapsedMinutes": str(max(0, int((end - event.created_at).total_seconds() // 60))),
         "owningOrderId": str(owner),
@@ -162,7 +165,7 @@ class ResolutionBody(BaseModel):
 
 
 @router.post("/api/admin/payment-events/{event_id}/resolve")
-async def resolve_refund(
+async def resolve_channel_conflict(
     event_id: uuid.UUID,
     body: ResolutionBody,
     request: Request,

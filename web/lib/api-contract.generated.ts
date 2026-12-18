@@ -296,7 +296,7 @@ export type WithdrawalEligibility = {
   frozenBalance: string;
   debtBalance: string;
   totalEarned: string;
-  blockReason: "REFUND_REVIEW_REQUIRED" | "REFUND_DEBT_BLOCKS_PAYOUT" | "INSUFFICIENT_BALANCE" | null;
+  blockReason: "REFUND_REVIEW_REQUIRED" | "REFUND_DEBT_BLOCKS_PAYOUT" | "INSUFFICIENT_BALANCE" | "PAYOUT_SUSPENDED" | null;
 };
 
 export type AgentWithdrawalEligibility = {
@@ -304,7 +304,7 @@ export type AgentWithdrawalEligibility = {
   frozenBalance: string;
   debtBalance: string;
   totalEarned: string;
-  blockReason: "REFUND_REVIEW_REQUIRED" | "REFUND_DEBT_BLOCKS_PAYOUT" | "INSUFFICIENT_BALANCE" | null;
+  blockReason: "REFUND_REVIEW_REQUIRED" | "REFUND_DEBT_BLOCKS_PAYOUT" | "INSUFFICIENT_BALANCE" | "PAYOUT_SUSPENDED" | null;
   todayNetEarnings: string;
 };
 
@@ -446,6 +446,10 @@ export type PayoutReviewDetails = {
   frozenBalance: string;
   payoutBlocked: boolean;
   history: WithdrawalReviewAction[];
+  canStart: boolean;
+  canRecordOutcome: boolean;
+  canReject: boolean;
+  canAddEvidence: boolean;
   movementMismatch: boolean;
   channelEvidence: ChannelEvidence[];
   legacyRecord: boolean;
@@ -454,7 +458,7 @@ export type PayoutReviewDetails = {
   failureReference: string | null;
   rejectionReason: string | null;
   canTakeOver: boolean;
-  payoutBlockReason?: "REFUND_REVIEW_REQUIRED" | "REFUND_DEBT_BLOCKS_PAYOUT" | "ACCOUNT_RECONCILIATION_REQUIRED" | null;
+  payoutBlockReason?: "REFUND_REVIEW_REQUIRED" | "REFUND_DEBT_BLOCKS_PAYOUT" | "ACCOUNT_RECONCILIATION_REQUIRED" | "PAYOUT_SUSPENDED" | "LEGACY_DESTINATION_REVIEW" | null;
 };
 
 export type SessionLogin = {

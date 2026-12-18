@@ -33,7 +33,13 @@ export function PayoutVerification({
       controller.signal,
     )
       .then((result) => {
-        if (!controller.signal.aborted) setData(result);
+        if (controller.signal.aborted) return;
+        const last = Math.max(1, Math.ceil(result.total / result.pageSize));
+        if (page > last) {
+          setPage(last);
+          return;
+        }
+        setData(result);
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message);
@@ -157,6 +163,9 @@ export function PayoutVerification({
               )}
             </p>
             <p className="break-all rounded-lg bg-white/5 p-4 font-mono text-xs">
+              {t("用户：")}
+              {selected.userId}
+              <br />
               {selected.label}
               <br />
               {selected.accountReference}

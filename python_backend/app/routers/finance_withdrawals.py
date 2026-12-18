@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 
 from ..commission import money
 from ..db import get_session
+from ..domains.withdrawal.eligibility import destination_block, wallet_block
 from ..domains.withdrawal.evidence import inspect_evidence
 from ..errors import APIError
 from ..models import (
@@ -42,7 +43,6 @@ from ..security import (
     verify_write_identity,
 )
 from ..withdrawals import (
-    has_pending_refund,
     request_withdrawal,
     review_withdrawal,
     take_over_withdrawal,
@@ -275,13 +275,9 @@ async def withdrawal_eligibility(session, owner, scope, response):
         wallet = await session.get(PlatformWallet, "platform")
     if wallet is None:
         raise APIError(409, "WALLET_NOT_FOUND")
-    reason = None
-    if await has_pending_refund(session, owner, scope):
-        reason = "REFUND_REVIEW_REQUIRED"
-    elif wallet.debt_balance > 0:
-        reason = "REFUND_DEBT_BLOCKS_PAYOUT"
-    elif wallet.balance <= 0:
-        reason = "INSUFFICIENT_BALANCE"
+    reason = await destination_block(session, owner, scope)
+    if reason is None:
+        reason = await wallet_block(session, owner, scope, wallet)
     response.headers["X-Account-ID"] = str(owner)
     return {
         "balance": money(wallet.balance),
@@ -358,26 +354,28 @@ async def payout_details(
     if not consistent:
         block_reason = "ACCOUNT_RECONCILIATION_REQUIRED"
     elif in_flight:
-        if await has_pending_refund(session, item.user_id, item.account_scope):
-            block_reason = "REFUND_REVIEW_REQUIRED"
-        elif wallet.debt_balance > 0:
-            block_reason = "REFUND_DEBT_BLOCKS_PAYOUT"
-        elif wallet.frozen_balance < item.amount:
-            block_reason = "ACCOUNT_RECONCILIATION_REQUIRED"
+        block_reason = await destination_block(session, item.user_id, item.account_scope, item.id)
+        if block_reason is None:
+            block_reason = await wallet_block(
+                session, item.user_id, item.account_scope, wallet, item
+            )
+    can_record = consistent and item.status == "processing" and item.claimed_by == admin
+    can_reject = (consistent and item.status == "pending") or can_record
     return {
         "ownerName": owner.display_name or "未命名账户",
         "claimedBy": str(item.claimed_by) if item.claimed_by else None,
         "claimantName": (claimant.display_name or "管理员") if claimant else None,
-        "canReview": consistent
-        and (
-            item.status == "pending" or (item.status == "processing" and item.claimed_by == admin)
-        ),
+        "canReview": can_reject,
         "version": item.version,
         "debtBalance": money(wallet.debt_balance),
         "frozenBalance": money(wallet.frozen_balance),
         "payoutBlocked": block_reason is not None,
         **(
             {
+                "canStart": item.status == "pending" and block_reason is None,
+                "canRecordOutcome": can_record,
+                "canReject": can_reject,
+                "canAddEvidence": not consistent,
                 "legacyRecord": legacy and not history,
                 "historyMismatch": not valid,
                 "movementMismatch": not matched,

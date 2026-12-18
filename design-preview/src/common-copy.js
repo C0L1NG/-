@@ -240,5 +240,10 @@ export default {
   "原申请账户 · 编号尾号": "Original account · ID ending in",
   "未查到原申请，原账户已不可用。请重新选择收款账户。": "Request not found and original account unavailable. Select a payout account again.",
   "已验证": "Verified",
-  "待核验": "Pending verification"
+  "待核验": "Pending verification",
+  "确认重新提交": "Confirm resubmission",
+  "请重新选择并核对收款账户。": "Select and verify the payout account again.",
+  "该账户已暂停付款，请联系平台核实。": "Payouts are paused for this account. Contact support.",
+  "编号尾号": "ID ending in",
+  "未查到原申请。请核对金额与账户，确认后才能重新提交。": "No request found. Check the amount and account before confirming resubmission."
 };

@@ -1,27 +1,20 @@
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import func, select, text
 
+from .domains.withdrawal.eligibility import (
+    assert_no_pending_refund,
+    require_destination,
+    wallet_block,
+)
 from .domains.withdrawal.evidence import require_consistent
 from .domains.withdrawal.evidence import withdrawal_history_matches as withdrawal_history_matches
 from .errors import APIError
-from .models import Order, PayoutAccount, User, UserRole, Withdrawal, WithdrawalAction
+from .models import PayoutAccount, User, UserRole, Withdrawal, WithdrawalAction
 from .payout_accounts import payout_scope
 from .security import verify_write_identity
 from .wallets import lock_account, move_account
-
-
-async def has_pending_refund(session, owner, scope):
-    filters = [Order.refund_pending.is_(True)]
-    if scope == "agent":
-        filters.append(or_(Order.promoter_id == owner, Order.attribution_parent_id == owner))
-    return await session.scalar(select(Order.id).where(*filters).limit(1)) is not None
-
-
-async def assert_no_pending_refund(session, owner, scope):
-    if await has_pending_refund(session, owner, scope):
-        raise APIError(409, "REFUND_REVIEW_REQUIRED")
 
 
 async def request_withdrawal(
@@ -64,6 +57,7 @@ async def request_withdrawal(
                 ):
                     raise APIError(409, "IDEMPOTENCY_CONFLICT")
                 return previous
+            await require_destination(session, owner, scope)
             account = await session.scalar(
                 select(PayoutAccount).where(
                     PayoutAccount.id == account_id,
@@ -153,14 +147,13 @@ async def review_withdrawal(
             if action == "start":
                 if item.status != "pending":
                     raise APIError(409, "INVALID_WITHDRAWAL_STATE")
+                await require_destination(session, item.user_id, item.account_scope, item.id)
                 account = await lock_account(
                     session, item.user_id if item.account_scope == "agent" else None
                 )
-                await assert_no_pending_refund(session, item.user_id, item.account_scope)
-                if account.debt_balance > 0:
-                    raise APIError(409, "REFUND_DEBT_BLOCKS_PAYOUT")
-                if account.frozen_balance < item.amount:
-                    raise APIError(409, "ACCOUNT_RECONCILIATION_REQUIRED")
+                block = await wallet_block(session, item.user_id, item.account_scope, account, item)
+                if block:
+                    raise APIError(409, block)
                 item.claimed_by = admin_id
             if action == "confirm" and item.status != "processing":
                 raise APIError(409, "VERIFIED_TRANSFER_REFERENCE_REQUIRED")

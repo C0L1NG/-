@@ -72,10 +72,10 @@ export function LedgerRow({
           </span>
         </span>
         <span className="mt-1.5 block text-[12px] leading-5 text-[var(--agent-muted)]">
-          {item.ratePercent}% {own ? t("自身出单") : t("团队奖励")} ·{" "}
-          {item.settlementStatus === "REVERSED" ? t("已冲正") : t("已结算")}
+          {item.ratePercent}% {refund && (own ? t("自身出单") : t("团队奖励"))}{" "}
+          · {item.settlementStatus === "REVERSED" ? t("已冲正") : t("已结算")}
           <span className="ml-1 inline-block whitespace-nowrap text-[11px]">
-            · {item.settledAt.slice(5, 10)} {item.settledAt.slice(11, 16)} UTC
+            {item.settledAt.slice(5, 10)} {item.settledAt.slice(11, 16)} UTC
           </span>
         </span>
       </span>

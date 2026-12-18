@@ -30,6 +30,8 @@ export async function agentGet<T>(
 }
 
 export const payoutBlockMessages = {
+  LEGACY_DESTINATION_REVIEW: "历史收款账户需复核，禁止发起新付款。",
+  PAYOUT_SUSPENDED: "该账户已暂停付款，请联系平台核实。",
   REFUND_REVIEW_REQUIRED: "有退款正在核对，请等待核对完成后继续操作。",
   REFUND_DEBT_BLOCKS_PAYOUT: "账户存在退款待追偿，请先核对。",
   ACCOUNT_RECONCILIATION_REQUIRED: "冻结余额与账目不一致，请先对账。",
@@ -50,9 +52,8 @@ export async function apiPost<T>(
   });
   const data = await response.json();
   const messages: Record<string, string> = {
+    ...payoutBlockMessages,
     INSUFFICIENT_BALANCE: "可用余额不足，或仍有退款待处理。",
-    REFUND_REVIEW_REQUIRED: "有退款正在核对，请等待核对完成后继续操作。",
-    REFUND_DEBT_BLOCKS_PAYOUT: "账户存在退款待追偿，请先核对。",
     PAYOUT_ACCOUNT_PENDING: "已有待核验的收款账户，请刷新状态。",
     VERIFIED_PAYOUT_ACCOUNT_REQUIRED: "请选择当前已核验的收款账户。",
     IDEMPOTENCY_CONFLICT: "申请内容与原记录不一致，请先核对原申请结果。",

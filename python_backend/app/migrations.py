@@ -7,7 +7,7 @@ from alembic import command
 from alembic.config import Config
 
 BASELINE = "20261029_baseline"
-HEAD = "20261215_ledger_guards"
+HEAD = "20261216_review_controls"
 
 
 def configuration():

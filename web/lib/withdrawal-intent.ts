@@ -1,5 +1,8 @@
 import type { WithdrawalIntentData } from "./api-contract.generated";
-import { isMissingWithdrawal } from "../../design/withdrawal-recovery.cjs";
+import {
+  isMissingWithdrawal,
+  validWithdrawalDraft,
+} from "../../design/withdrawal-recovery.cjs";
 
 export type WithdrawalIntent = {
   amount: string;
@@ -13,15 +16,7 @@ export function parseWithdrawalIntent(
   if (!value) return null;
   try {
     const data = JSON.parse(value);
-    if (
-      typeof data.amount !== "string" ||
-      !/^\d{1,16}(\.\d{1,2})?$/.test(data.amount) ||
-      typeof data.accountId !== "string" ||
-      !/^[a-f0-9-]{36}$/i.test(data.accountId) ||
-      typeof data.idempotencyKey !== "string" ||
-      !/^[a-zA-Z0-9-]{8,80}$/.test(data.idempotencyKey)
-    )
-      return null;
+    if (!validWithdrawalDraft(data)) return null;
     return {
       amount: data.amount,
       accountId: data.accountId,

@@ -41,15 +41,21 @@ export function AdminTreasury({
   const isInFlight =
     details?.status === "pending" || details?.status === "processing";
   const mismatch = details?.historyMismatch || details?.movementMismatch;
-  const actions = mismatch
-    ? []
-    : details?.canTakeOver
-      ? (["takeover"] as const)
-      : !details?.canReview
-        ? []
-        : details.status === "pending"
-          ? (["start", "reject"] as const)
-          : (["confirm", "reject"] as const);
+  const actions: ("takeover" | "start" | "confirm" | "reject")[] = [];
+  if (details && !mismatch) {
+    if (details.canTakeOver) actions.push("takeover");
+    else if (details.canReview) {
+      if (
+        details.status === "pending" &&
+        !details.payoutBlocked &&
+        details.canStart !== false
+      )
+        actions.push("start");
+      if (details.status === "processing" && details.canRecordOutcome !== false)
+        actions.push("confirm");
+      if (details.canReject !== false) actions.push("reject");
+    }
+  }
   const [reference, setReference] = useState(""),
     [reason, setReason] = useState(""),
     [failure, setFailure] = useState("");
@@ -184,7 +190,9 @@ export function AdminTreasury({
       setAction(
         latest.canTakeOver
           ? "takeover"
-          : nextAction === "reject"
+          : nextAction === "reject" ||
+              (latest.status === "pending" &&
+                (latest.payoutBlocked || latest.canStart === false))
             ? "reject"
             : latest.status === "processing"
               ? "confirm"
@@ -200,7 +208,7 @@ export function AdminTreasury({
     const item = selected;
     if (!item || !details || !actions.some((value) => value === action) || busy)
       return;
-    if (action === "start" && details.payoutBlocked) return;
+    if (!actions.includes(action)) return;
     setBusy(item.id);
     setDetailError("");
     try {
@@ -414,12 +422,15 @@ export function AdminTreasury({
                 {row.actorId} · {row.createdAt}
               </p>
             ))}
-            {mismatch && selected && !demo && (
-              <ChannelEvidenceForm
-                path={`/api/admin/withdrawals/${details.withdrawalId}/evidence`}
-                done={() => void viewDetails(selected)}
-              />
-            )}
+            {mismatch &&
+              details.canAddEvidence !== false &&
+              selected &&
+              !demo && (
+                <ChannelEvidenceForm
+                  path={`/api/admin/withdrawals/${details.withdrawalId}/evidence`}
+                  done={() => void viewDetails(selected)}
+                />
+              )}
             {details.legacyRecord && (
               <p className="text-xs text-[var(--console-muted)]">
                 {t("历史记录 · 无完整操作历史")}
@@ -486,9 +497,15 @@ export function AdminTreasury({
               {isInFlight && !mismatch && (
                 <>
                   <br />
-                  {t(
-                    "在付款渠道核对账户并使用提现单号作为幂等业务单号。只有渠道明确成功才能确认入账；状态未知时保持处理中，先查询渠道结果。",
-                  )}
+                  {details.payoutBlocked
+                    ? t(
+                        details.status === "processing"
+                          ? "禁止再次付款，仅登记渠道已确认的结果。"
+                          : "已暂停新付款，请核查后处理驳回。",
+                      )
+                    : t(
+                        "在付款渠道核对账户并使用提现单号作为幂等业务单号。只有渠道明确成功才能确认入账；状态未知时保持处理中，先查询渠道结果。",
+                      )}
                 </>
               )}
             </p>

@@ -34,12 +34,14 @@ export function PayoutBinding({
   const active = current.find((x) => x.provider === provider && x.verified);
   const waiting = current.find((x) => x.provider === provider && !x.verified);
   const [rejected, setRejected] = useState<RejectedPayoutAccount[]>([]);
+  const [currentError, setCurrentError] = useState(false);
   const [historyError, setHistoryError] = useState(false);
   const [historyRetry, setHistoryRetry] = useState(0);
   useEffect(() => {
     if (demo) return;
     const controller = new AbortController();
     setHistoryError(false);
+    setCurrentError(false);
     setLoading(true);
     setCurrent([]);
     setRejected([]);
@@ -51,25 +53,22 @@ export function PayoutBinding({
       if (!r.ok) throw new Error();
       return r.json();
     };
-    Promise.all([read(""), read("/decisions")])
-      .then(
-        ([accounts, decisions]: [
-          { items: PayoutAccountData[] },
-          PayoutAccountDecisions,
-        ]) => {
-          if (controller.signal.aborted) return;
-          setCurrent(accounts.items);
-          setRejected(decisions.items);
-        },
-      )
+    read("")
+      .then((accounts: { items: PayoutAccountData[] }) => {
+        if (!controller.signal.aborted) setCurrent(accounts.items);
+      })
       .catch(() => {
-        if (!controller.signal.aborted) {
-          setRejected([]);
-          setHistoryError(true);
-        }
+        if (!controller.signal.aborted) setCurrentError(true);
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
+      });
+    read("/decisions")
+      .then((decisions: PayoutAccountDecisions) => {
+        if (!controller.signal.aborted) setRejected(decisions.items);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setHistoryError(true);
       });
     return () => controller.abort();
   }, [demo, scope, historyRetry, refreshKey]);
@@ -80,7 +79,7 @@ export function PayoutBinding({
       setMessage("公开演示不保存收款信息");
       return;
     }
-    if (busy || loading || waiting || historyError) return;
+    if (busy || loading || waiting || currentError) return;
     setBusy(true);
     try {
       const result = await apiPost<PayoutAccountData>(
@@ -123,13 +122,15 @@ export function PayoutBinding({
         </p>
       )}
       {message && <p role="status">{t(message)}</p>}
-      {historyError && (
+      {(currentError || historyError) && (
         <button
           type="button"
           className="min-h-11 underline"
           onClick={() => setHistoryRetry((value) => value + 1)}
         >
-          {t("收款核验记录暂不可用，重试")}
+          {currentError
+            ? t("收款账户暂不可用，重试")
+            : t("收款核验记录暂不可用，重试")}
         </button>
       )}
       {decisions.length > 0 && (
@@ -156,7 +157,7 @@ export function PayoutBinding({
           ))}
         </section>
       )}
-      {!loading && !waiting && !historyError && (
+      {!loading && !waiting && !currentError && (
         <form onSubmit={submit} className="space-y-4">
           <p className="leading-6 text-[var(--agent-muted,var(--console-muted))]">
             {provider === "wechat"
