@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from sqlalchemy import select, text
 
+from .errors import APIError
 from .models import PaymentInbox
 
 
@@ -14,8 +15,8 @@ async def lock_order_events(session, order_id):
     )
 
 
-async def pending_refund(session, order):
-    receipts = await session.scalars(
+async def pending_refund(session, order, *, lock=False):
+    query = (
         select(PaymentInbox)
         .where(
             PaymentInbox.payload["orderId"].astext == str(order.id),
@@ -24,6 +25,8 @@ async def pending_refund(session, order):
         )
         .order_by(PaymentInbox.created_at, PaymentInbox.id)
     )
+    receipts = await session.scalars(query.with_for_update() if lock else query)
+    match = None
     for receipt in receipts:
         payload = receipt.payload
         if (
@@ -31,5 +34,12 @@ async def pending_refund(session, order):
             and payload["currency"] == "CNY"
             and len(f"{payload['provider']}:{payload['transactionId']}") <= 128
         ):
-            return payload
-    return None
+            if not lock:
+                return receipt
+            if match is not None and (match.provider, match.payload["transactionId"]) != (
+                receipt.provider,
+                payload["transactionId"],
+            ):
+                raise APIError(409, "REFUND_REVIEW_REQUIRED")
+            match = match or receipt
+    return match

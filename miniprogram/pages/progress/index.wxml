@@ -18,7 +18,7 @@
       </view>
       <view class="card">
         <view class="muted">{{copy['本月净分成']}}</view>
-        <view class="value gain">¥{{hidden ? '••••' : fmt.amount(summary.monthEarned)}}</view>
+        <view class="value {{hidden ? 'neutral' : fmt.tone(summary.monthEarned)}}">¥{{hidden ? '••••' : fmt.amount(summary.monthEarned)}}</view>
         <view class="muted small spaced">{{copy['含退款冲正']}}</view>
       </view>
     </view>
@@ -34,7 +34,7 @@
         </view>
         <view>
           <view class="muted">{{copy['直属奖励 21%']}}</view>
-          <view class="value gain">¥{{hidden ? '••••' : fmt.amount(summary.teamEarnings)}}</view>
+          <view class="value {{hidden ? 'neutral' : fmt.tone(summary.teamEarnings)}}">¥{{hidden ? '••••' : fmt.amount(summary.teamEarnings)}}</view>
         </view>
       </view>
     </view>

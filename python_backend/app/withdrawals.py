@@ -11,7 +11,14 @@ from .domains.withdrawal.eligibility import (
 from .domains.withdrawal.evidence import require_consistent
 from .domains.withdrawal.evidence import withdrawal_history_matches as withdrawal_history_matches
 from .errors import APIError
-from .models import PayoutAccount, User, UserRole, Withdrawal, WithdrawalAction
+from .models import (
+    PayoutAccount,
+    PayoutDestinationAccess,
+    User,
+    UserRole,
+    Withdrawal,
+    WithdrawalAction,
+)
 from .payout_accounts import payout_scope
 from .security import verify_write_identity
 from .wallets import lock_account, move_account
@@ -252,3 +259,44 @@ async def take_over_withdrawal(
         )
         await session.flush()
         return item
+
+
+async def release_destination(withdrawal_id, expected_version, identity, session_factory):
+    """Release the original verified destination only to the current operator."""
+    async with session_factory() as session, session.begin():
+        await verify_write_identity(session, identity)
+        item = await session.get(Withdrawal, withdrawal_id, with_for_update=True)
+        if item is None:
+            raise APIError(404, "WITHDRAWAL_NOT_FOUND")
+        if item.version != expected_version or item.status != "processing":
+            raise APIError(409, "WITHDRAWAL_VERSION_CONFLICT")
+        if item.claimed_by != identity.user_id:
+            raise APIError(403, "WITHDRAWAL_CLAIMED_BY_ANOTHER_ADMIN")
+        await require_destination(session, item.user_id, item.account_scope, item.id)
+        account = await session.get(PayoutAccount, item.account_id, with_for_update={"read": True})
+        # A verified replacement applies to future requests only.
+        if (
+            not account
+            or account.user_id != item.user_id
+            or account.account_scope != item.account_scope
+            or not account.verified
+            or account.status not in ("active", "retired")
+        ):
+            raise APIError(409, "VERIFIED_PAYOUT_ACCOUNT_REQUIRED")
+        wallet = await lock_account(
+            session, item.user_id if item.account_scope == "agent" else None
+        )
+        await require_consistent(session, item)
+        block = await wallet_block(session, item.user_id, item.account_scope, wallet, item)
+        if block:
+            raise APIError(409, block)
+        session.add(
+            PayoutDestinationAccess(
+                withdrawal_id=item.id, actor_id=identity.user_id, version=item.version
+            )
+        )
+        return {
+            "withdrawalId": str(item.id),
+            "version": item.version,
+            "accountReference": account.account_reference,
+        }

@@ -325,13 +325,28 @@ async def apply_payment_notice(notice: PaymentNotice, payload_hash: str, session
                 ):
                     raise APIError(409, "PAYMENT_ORDER_CONFLICT") from exc
                 raise
-            refund_payload = await pending_refund(session, order)
-            if order.refund_pending or refund_payload:
-                if refund_payload is None:
+            receipt = await pending_refund(session, order, lock=True)
+            if order.refund_pending or receipt:
+                if receipt is None or receipt.last_error in CONFLICT_CODES:
                     raise APIError(409, "REFUND_REVIEW_REQUIRED")
-                refund = PaymentNotice.model_validate(refund_payload)
+                refund = PaymentNotice.model_validate(receipt.payload)
                 result = await reverse_locked_order(
                     session, order, f"{refund.provider}:{refund.transactionId}", posted_at=posted_at
+                )
+                session.add(
+                    PaymentEvent(
+                        provider=refund.provider,
+                        event_id=refund.eventId,
+                        payload_hash=receipt.payload_hash,
+                        order_id=order.id,
+                        event_type=refund.type,
+                        created_at=posted_at,
+                    )
+                )
+                receipt.status, receipt.last_error, receipt.processed_at = (
+                    "processed",
+                    None,
+                    posted_at,
                 )
             else:
                 result = await settle_locked_order(session, order, posted_at=posted_at)

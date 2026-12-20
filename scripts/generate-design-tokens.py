@@ -80,12 +80,16 @@ def outputs():
         result[f"{folder}/app.wxss"] = (
             "/* Generated from design/native.wxss. */\n" + native_css
         )
-        result[f"{folder}/services/format.wxs"] = (ROOT / "design/native-format.wxs").read_text()
+        result[f"{folder}/services/format.wxs"] = (
+            ROOT / "design/native-format.wxs"
+        ).read_text()
         if role == "agent":
             result[f"{folder}/services/withdrawal-recovery.js"] = (
                 ROOT / "design/withdrawal-recovery.cjs"
             ).read_text()
-            poster = {key: native[key] for key in ("surface", "primary", "gold", "gain")}
+            poster = {
+                key: native[key] for key in ("surface", "primary", "gold", "gain")
+            }
             result[f"{folder}/services/poster-colors.js"] = (
                 "// Generated from design/tokens.json.\nmodule.exports = "
                 + json.dumps(poster, indent=2)

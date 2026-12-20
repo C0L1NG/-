@@ -22,6 +22,7 @@ from ..models import (
     WithdrawalAction,
     WithdrawalEvidence,
 )
+from ..money_json import FinancialRoute
 from ..periods import period_range
 from ..presentation import iso_utc
 from ..queries.agent_metrics import income_totals
@@ -43,12 +44,13 @@ from ..security import (
     verify_write_identity,
 )
 from ..withdrawals import (
+    release_destination,
     request_withdrawal,
     review_withdrawal,
     take_over_withdrawal,
 )
 
-router = APIRouter(tags=["financial lifecycle"])
+router = APIRouter(route_class=FinancialRoute, tags=["financial lifecycle"])
 
 
 class WithdrawalBody(BaseModel):
@@ -426,11 +428,38 @@ async def payout_details(
         "withdrawalId": str(item.id),
         "amount": money(item.amount),
         "provider": account.provider,
-        "accountReference": account.account_reference,
+        "accountReference": "••••" + account.account_reference[-4:],
         "accountLabel": account.label,
         "verified": account.verified,
         "status": item.status,
     }
+
+
+class DestinationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expectedVersion: int = Field(ge=0, strict=True)
+
+
+class DestinationResponse(BaseModel):
+    withdrawalId: str
+    version: int
+    accountReference: str
+
+
+@router.post(
+    "/api/admin/withdrawals/{withdrawal_id}/destination", response_model=DestinationResponse
+)
+async def payout_destination(
+    withdrawal_id: uuid.UUID,
+    body: DestinationRequest,
+    request: Request,
+    response: Response,
+    admin: Identity = Depends(current_admin_identity),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await release_destination(
+        withdrawal_id, body.expectedVersion, admin, request.app.state.session_factory
+    )
 
 
 class EvidenceBody(BaseModel):

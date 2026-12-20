@@ -199,6 +199,8 @@ async def _check_movement_integrity(session):
                         | (WalletMovement.frozen_delta != -WalletMovement.amount)
                         | (WalletMovement.earned_delta != 0)
                         | (WalletMovement.debt_delta > 0)
+                        | (WalletMovement.debt_delta < -WalletMovement.amount)
+                        | (WalletMovement.balance_delta < 0)
                     )
                 )
                 | (
@@ -211,6 +213,8 @@ async def _check_movement_integrity(session):
                         | (WalletMovement.earned_delta != WalletMovement.amount)
                         | (WalletMovement.frozen_delta != 0)
                         | (WalletMovement.debt_delta > 0)
+                        | (WalletMovement.debt_delta < -WalletMovement.amount)
+                        | (WalletMovement.balance_delta < 0)
                     )
                 )
                 | (
@@ -223,6 +227,8 @@ async def _check_movement_integrity(session):
                         | (WalletMovement.earned_delta != -WalletMovement.amount)
                         | (WalletMovement.frozen_delta != 0)
                         | (WalletMovement.debt_delta < 0)
+                        | (WalletMovement.debt_delta > WalletMovement.amount)
+                        | (WalletMovement.balance_delta > 0)
                     )
                 )
             )

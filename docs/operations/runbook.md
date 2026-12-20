@@ -1,6 +1,22 @@
 # 运行、迁移与恢复手册
 
-适用版本为 Alembic `20261202_payout_decision_time`。API、恢复任务和 Web 分别运行。
+适用版本为 Alembic `20261219_finance_review`。API、恢复任务和 Web 分别运行。
+
+## 本轮升级注意事项
+
+1. 在备份副本先运行下列只读检查。若出现异常，按流水 ID 核对原始业务凭据。迁移遇到同类异常会中止，不会修改历史流水。
+2. 按下文发布顺序升级数据库，给运行角色授予新表 `payout_destination_access` 的查询和新增权限。这个表仅保留提现单、经办人、版本和时间。
+3. 暂停人工付款，协调更新 API、恢复任务和 Web，要求经办人关闭旧标签页再重新进入。两个详情接口的 `accountReference` 改为脱敏尾号。经办人点击复制时由 `POST /api/admin/withdrawals/{id}/destination` 核验版本及付款资格。旧前端不兼容新的复制流程。实际出款前仍需确认交易状态，已发生的渠道结果应如实登记。
+4. 复查上线前已耗尽重试的退款通知。若订单已冲正，逐笔比对渠道退款号和金额，匹配后用原事件核查并补录处理结果。新逻辑仅在处理迟到支付时同步更新对应的退款事件，迁移不会批量重放历史通知。
+5. 团队榜对账使用相同 UTC 期间且不带搜索条件。将所有一级团队业绩与“绑定前独立业绩”相加后再对比全网汇总。不能叠加子节点个人业绩。
+
+```sql
+SELECT id, kind, amount, balance_delta, debt_delta
+FROM wallet_movements
+WHERE (kind = 'refund' AND (debt_delta < 0 OR debt_delta > amount OR balance_delta > 0))
+   OR (kind IN ('commission', 'withdrawal_release')
+       AND (debt_delta < -amount OR debt_delta > 0 OR balance_delta < 0));
+```
 
 ## 数据库迁移
 
@@ -52,7 +68,7 @@ GRANT INSERT, UPDATE ON users, orders, wallets, platform_wallets,
   reconciliation_cases TO commission_app;
 GRANT INSERT ON commission_logs, platform_commission_logs,
   wallet_movements, payment_events, refunds, withdrawal_actions, reconciliation_claims,
-  withdrawal_evidence, refund_resolutions TO commission_app;
+  withdrawal_evidence, refund_resolutions, payout_destination_access TO commission_app;
 GRANT INSERT, UPDATE, DELETE ON web_login_tickets, auth_rate_limits TO commission_app;
 ```
 

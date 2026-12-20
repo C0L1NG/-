@@ -1,5 +1,8 @@
 // Generated from design/mini-program-copy.json.
 export default {
+  "绑定前独立业绩": "Pre-affiliation performance",
+  "按订单创建时归属统计，独立业绩不计入现有导师团队。": "Attribution is fixed at order creation. Earlier independent sales are excluded from the current mentor’s team.",
+  "待绑定邀请": "Pending invitation",
   "重试": "Retry",
   "最新分润": "Recent commissions",
   "个人账户": "Personal account",

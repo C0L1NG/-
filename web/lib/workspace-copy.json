@@ -1,4 +1,8 @@
 {
+  "绑定前独立业绩": "Pre-affiliation performance",
+  "按订单创建时归属统计，独立业绩不计入现有导师团队。": "Attribution is fixed at order creation. Earlier independent sales are excluded from the current mentor’s team.",
+  "平台贡献": "Platform contribution",
+  "付款资格未确认，请刷新后重新核对。": "Payout eligibility not confirmed. Refresh and check again.",
   "活跃出单代理": "Active agents",
   "收益走势": "Net earnings",
   "近 7 日": "Last 7 days",

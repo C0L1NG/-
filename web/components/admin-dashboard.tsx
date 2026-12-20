@@ -123,6 +123,7 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
     window.history.replaceState(null, "", url);
   }, [locationReady, view, period, page, search, bounds]);
   useEffect(() => {
+    if (!locationReady || (view !== "overview" && view !== "network")) return;
     if (demo) {
       setOverview(
         period === "month" ? demoAdminOverviewMonth : demoAdminOverview,
@@ -149,8 +150,9 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
         if (!controller.signal.aborted) setOverviewLoading(false);
       });
     return () => controller.abort();
-  }, [demo, period, revision]);
+  }, [demo, period, revision, view, locationReady]);
   useEffect(() => {
+    if (!locationReady || (view !== "overview" && view !== "audit")) return;
     if (demo) {
       const items = filteredDemoAudit(auditFilters);
       setAudit({
@@ -188,7 +190,7 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
         if (!controller.signal.aborted) setAuditLoading(false);
       });
     return () => controller.abort();
-  }, [demo, period, page, search, revision, bounds, view]);
+  }, [demo, period, page, search, revision, bounds, view, locationReady]);
   async function download() {
     if (exporting) return;
     setExporting(true);
@@ -419,7 +421,12 @@ export function AdminDashboard({ demo = false }: { demo?: boolean }) {
             <RefreshStatus
               demo={demo}
               at={view === "audit" ? auditAt : updatedAt}
-              busy={overviewLoading || auditLoading}
+              scheduleOnly={view === "treasury"}
+              busy={
+                (view === "overview" && (overviewLoading || auditLoading)) ||
+                (view === "network" && overviewLoading) ||
+                (view === "audit" && auditLoading)
+              }
               onRefresh={retry}
             />
             {(view === "overview" || view === "network") && (

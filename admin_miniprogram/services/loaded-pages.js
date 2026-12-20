@@ -10,6 +10,9 @@ async function fetchPages(url, first, last, current, existing = []) {
     if (page >= result.totalPages) break;
   }
   return {
+    independentGmv: result.independentGmv ?? null,
+    independentPlatformContribution:
+      result.independentPlatformContribution ?? null,
     items: [...items.values()],
     page: result.page,
     totalPages: result.totalPages,

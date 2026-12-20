@@ -7,6 +7,8 @@ import {
 } from "@/lib/withdrawal-intent";
 
 import {
+  validReceipt,
+  normalizeAmount,
   matchesWithdrawal,
   selectDestination,
 } from "../../design/withdrawal-recovery.cjs";
@@ -98,6 +100,17 @@ export function WithdrawalPanel({
     result: WithdrawalData | WithdrawalIntentData,
   ) {
     if (activeStorageKey.current !== key) return;
+    if (
+      !validReceipt(
+        result,
+        scope === "admin" ? "platform" : "agent",
+        key.split(":")[2],
+      ) ||
+      (!("accountId" in result) &&
+        normalizeAmount(result.amount) !== normalizeAmount(pending.amount))
+    ) {
+      throw new Error("无法核验提现申请返回的数据。");
+    }
     setReceipt(result);
     if ("accountId" in result && !matchesWithdrawal(pending, result)) {
       setConflict(true);

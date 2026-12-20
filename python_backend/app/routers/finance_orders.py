@@ -2,11 +2,12 @@ import uuid
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Header, Request
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..commission import process_order_commission
 from ..domains.orders.service import CreateOrder, create_order_record
 from ..errors import APIError
+from ..money_json import FinancialRoute, decimal_json
 from ..payments import (
     PaymentNotice,
     accept_payment_notice,
@@ -18,7 +19,7 @@ from ..schemas import (
 )
 from ..security import Identity, current_admin_identity
 
-router = APIRouter(tags=["financial lifecycle"])
+router = APIRouter(route_class=FinancialRoute, tags=["financial lifecycle"])
 
 
 class OrderBody(BaseModel):
@@ -63,8 +64,8 @@ async def payment_webhook(
         x_payment_signature,
     )
     try:
-        notice = PaymentNotice.model_validate_json(raw)
-    except ValidationError as exc:
+        notice = PaymentNotice.model_validate(decimal_json(raw))
+    except ValueError as exc:
         raise APIError(400, "INVALID_PAYMENT_NOTICE") from exc
     return await accept_payment_notice(notice, request.app.state.session_factory)
 

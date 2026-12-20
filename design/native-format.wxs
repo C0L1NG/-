@@ -18,6 +18,13 @@ function amount(value) {
   );
 }
 
+function tone(value) {
+  var raw = "" + value;
+  if (!value || raw === "0" || raw === "0.00" || raw === "-0.00")
+    return "neutral";
+  return raw.charAt(0) === "-" ? "refund-amount" : "gain";
+}
+
 function brief(date) {
   if (!date) return "—";
   return date.slice(5, 10) + " " + date.slice(11, 16) + " UTC";
@@ -27,4 +34,4 @@ function initial(name) {
   return name ? name.slice(0, 1) : "";
 }
 
-module.exports = { amount: amount, brief: brief, initial: initial };
+module.exports = { tone: tone, amount: amount, brief: brief, initial: initial };

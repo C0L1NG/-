@@ -325,6 +325,12 @@ class WalletMovement(Base):
         Index("wallet_movements_user_kind_time_idx", "user_id", "kind", "created_at", "id"),
         CheckConstraint("amount >= 0", name="wallet_movements_amount_check"),
         CheckConstraint(
+            """(kind <> 'refund' OR (debt_delta >= 0 AND debt_delta <= amount AND balance_delta <= 0))
+AND (kind NOT IN ('commission','withdrawal_release') OR
+     (debt_delta >= -amount AND debt_delta <= 0 AND balance_delta >= 0))""",
+            name="wallet_movements_direction_check",
+        ),
+        CheckConstraint(
             "kind IN ('opening','commission','refund','withdrawal_hold','withdrawal_paid','withdrawal_release')",
             name="wallet_movements_kind_check",
         ),
@@ -351,6 +357,17 @@ class WalletMovement(Base):
     debt_delta: Mapped[Decimal] = mapped_column(
         Numeric(18, 2), nullable=False, server_default=text("0")
     )
+    created_at: Mapped[datetime] = created_at()
+
+
+class PayoutDestinationAccess(Base):
+    __tablename__ = "payout_destination_access"
+    id: Mapped[uuid.UUID] = uuid_id()
+    withdrawal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("withdrawals.id", ondelete="RESTRICT")
+    )
+    actor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    version: Mapped[int]
     created_at: Mapped[datetime] = created_at()
 
 

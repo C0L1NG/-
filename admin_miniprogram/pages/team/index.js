@@ -37,6 +37,8 @@ localizedPage(
       this.onUnload();
       this.setData({
         ...childrenState,
+        independentGmv: null,
+        independentPlatformContribution: null,
         items: [],
         page: 0,
         totalPages: 1,
@@ -99,6 +101,9 @@ localizedPage(
       this.setData({ ...childrenState, open: id });
       return this.children();
     },
+    retryChildren() {
+      return this.children(this._retryRefresh);
+    },
     async children(refresh = false) {
       refresh = refresh === true;
       const id = this.data.open;
@@ -132,7 +137,10 @@ localizedPage(
       } catch (error) {
         if (current()) {
           if ([401, 403].includes(error.statusCode)) this.reset();
-          else this.setData({ childError: error.message });
+          else {
+            this._retryRefresh = refresh;
+            this.setData({ childError: error.message });
+          }
         }
       } finally {
         if (current()) this.setData({ childLoading: false });

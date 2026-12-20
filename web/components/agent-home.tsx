@@ -80,10 +80,18 @@ export function AgentHome() {
       controller.signal,
     )
       .then((result) => {
-        if (!controller.signal.aborted) setRecent(result.items);
+        if (!controller.signal.aborted) {
+          setRecent(result.items);
+          setSelected(
+            (old) => result.items.find((item) => item.id === old?.id) ?? null,
+          );
+        }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setRecentError("近期分润暂时不可用");
+        if (!controller.signal.aborted) {
+          setSelected(null);
+          setRecentError("近期分润暂时不可用");
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setRecentLoading(false);

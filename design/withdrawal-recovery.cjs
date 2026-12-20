@@ -15,6 +15,28 @@ function matchesWithdrawal(draft, result) {
   );
 }
 
+/** Validate even successful HTTP responses before retiring the original key.
+ * @param {unknown} value
+ * @param {string} scope
+ * @param {string} owner
+ */
+function validReceipt(value, scope, owner) {
+  if (!value || typeof value !== "object" || !owner) return false;
+  const r = /** @type {Record<string, unknown>} */ (value);
+  return (
+    typeof r.id === "string" &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
+      r.id,
+    ) &&
+    r.userId === owner &&
+    r.accountScope === scope &&
+    typeof r.status === "string" &&
+    ["pending", "processing", "paid", "rejected"].includes(r.status) &&
+    typeof r.amount === "string" &&
+    /^\d{1,16}(\.\d{1,2})?$/.test(r.amount) &&
+    /[1-9]/.test(r.amount)
+  );
+}
 function isMissingWithdrawal(status, code) {
   return status === 404 && code === "WITHDRAWAL_INTENT_NOT_FOUND";
 }
@@ -59,6 +81,7 @@ const withdrawalBlockMessages = {
 };
 
 module.exports = {
+  validReceipt,
   validWithdrawalDraft,
   selectDestination,
   normalizeAmount,

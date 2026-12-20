@@ -332,3 +332,33 @@ test("explicitly declining the scan unblocks a rejected invitation", async () =>
   assert.deepEqual(calls, ["INVALID", ""]);
   assert.equal(storage.folio_pending_referral, undefined);
 });
+
+test("scan after explicit logout is retained until manual login or decline", async () => {
+  const calls = [],
+    storage = {};
+  const app = appWith(
+    {
+      login: async (ref) => {
+        calls.push(ref);
+        return {};
+      },
+      translate: (v) => v,
+    },
+    storage,
+  );
+  app.globalData.loggedOut = true;
+  app.onShow({ query: { scene: "r%3DROOT" } });
+  await tick();
+  assert.equal(app.globalData.loggedOut, true);
+  assert.equal(storage.folio_pending_referral, "ROOT");
+  assert.deepEqual(calls, []);
+  await app.authenticate();
+  assert.deepEqual(calls, ["ROOT"]);
+  assert.equal(storage.folio_pending_referral, undefined);
+  app.globalData.loggedOut = true;
+  app.globalData.authenticated = false;
+  app.onShow({ query: { ref: "OTHER" } });
+  app.abandonReferral((ref) => app.authenticate(ref));
+  await app.ready;
+  assert.deepEqual(calls, ["ROOT", ""]);
+});

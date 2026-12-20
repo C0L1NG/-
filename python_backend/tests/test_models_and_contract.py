@@ -273,6 +273,8 @@ class AdminSession(FakeSession):
         if str(statement).startswith("SET TRANSACTION"):
             return None
         sql = str(statement)
+        if "sum(refunds.platform_amount)" in sql:
+            return FakeResult([(Decimal(0), Decimal(0), Decimal(0))])
         if "sum(orders.total_amount)" in sql:
             return FakeResult([(Decimal("250.00"), 2)])
         return FakeResult([])

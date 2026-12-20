@@ -57,6 +57,16 @@ export function AdminMobileAudit() {
     }, 250);
     return () => clearTimeout(timer);
   }, [query]);
+  function clearWindow() {
+    setItems([]);
+    setTotal(0);
+    setPages(0);
+    setExpanded(null);
+    setPage(1);
+    setAt(null);
+    setError("");
+  }
+  const pendingSearch = query.trim() !== search;
   async function download() {
     if (exporting) return;
     setExporting(true);
@@ -74,6 +84,7 @@ export function AdminMobileAudit() {
     }
   }
   useEffect(() => {
+    if (pendingSearch) return;
     if (demo) {
       const all = filteredDemoAudit({ ...bounds, q: search });
       setItems(all.slice(0, page * PAGE_SIZE));
@@ -107,7 +118,7 @@ export function AdminMobileAudit() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [demo, page, revision, bounds, search]);
+  }, [demo, page, revision, bounds, search, pendingSearch]);
   return (
     <>
       <header className="mb-6">
@@ -127,9 +138,8 @@ export function AdminMobileAudit() {
           demo={demo}
           onChange={(value) => {
             setBounds(value);
-            setPage(1);
-            setItems([]);
-            setExpanded(null);
+            if (value.from !== bounds.from || value.to !== bounds.to)
+              clearWindow();
           }}
         />
       </div>
@@ -139,7 +149,11 @@ export function AdminMobileAudit() {
           aria-label={t("搜索审计订单或出单人")}
           maxLength={80}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (value.trim() !== query.trim()) clearWindow();
+            setQuery(value);
+          }}
           placeholder={t("订单号或出单人")}
           className="min-h-12 min-w-0 flex-1 bg-transparent text-sm outline-none"
         />
@@ -150,7 +164,7 @@ export function AdminMobileAudit() {
           {t("全网订单 · 已结算与冲正")}
         </span>
         <span className="rounded-full bg-[var(--action-bg)]/10 px-2.5 py-1 font-mono text-xs font-bold text-[var(--positive)]">
-          {total} {t("笔")}
+          {pendingSearch || (loading && !items.length) ? "—" : total} {t("笔")}
         </span>
       </div>
       <button
@@ -173,7 +187,7 @@ export function AdminMobileAudit() {
               {t("重试")}
             </button>
           </div>
-        ) : loading && items.length === 0 ? (
+        ) : (loading || pendingSearch) && items.length === 0 ? (
           [0, 1, 2].map((index) => (
             <div key={index} className={surface + " h-[155px] p-5"}>
               <Skeleton className="h-full w-full" />

@@ -27,12 +27,16 @@ async def overview_totals(session, period):
             *in_period(CommissionLog.created_at, window)
         )
     ) or Decimal(0)
-    platform_refunds = await session.scalar(
-        select(func.sum(Refund.platform_amount)).where(*in_period(Refund.created_at, window))
-    ) or Decimal(0)
-    agent_refunds = await session.scalar(
-        select(func.sum(Refund.agent_amount)).where(*in_period(Refund.created_at, window))
-    ) or Decimal(0)
+    platform_refunds, agent_refunds, refunds = (
+        await session.execute(
+            select(
+                *(
+                    func.coalesce(func.sum(field), 0)
+                    for field in (Refund.platform_amount, Refund.agent_amount, Refund.total_amount)
+                )
+            ).where(*in_period(Refund.created_at, window))
+        )
+    ).one()
     paid = [
         Order.payment_status.in_([PaymentStatus.PAID, PaymentStatus.REFUNDED]),
         *in_period(Order.paid_at, window),
@@ -40,9 +44,6 @@ async def overview_totals(session, period):
     gmv, count = (
         await session.execute(select(func.sum(Order.total_amount), func.count()).where(*paid))
     ).one()
-    refunds = await session.scalar(
-        select(func.sum(Refund.total_amount)).where(*in_period(Refund.created_at, window))
-    ) or Decimal(0)
     agents = (
         await session.scalar(
             select(func.count()).select_from(User).where(User.role == UserRole.AGENT)

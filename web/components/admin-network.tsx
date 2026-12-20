@@ -251,6 +251,25 @@ export function AdminNetwork({
           />
         </label>
       </div>
+      {!demo &&
+        !query.trim() &&
+        !search &&
+        !loading &&
+        !error &&
+        data?.independentGmv != null &&
+        (data.independentGmv !== "0.00" ||
+          data.independentPlatformContribution !== "0.00") && (
+          <div className={card + " p-4 text-sm"}>
+            <strong>{t("绑定前独立业绩")}</strong>
+            <p className="mt-1 font-mono">
+              GMV ¥{formatMoney(data.independentGmv)} · {t("平台贡献")} ¥
+              {formatMoney(data.independentPlatformContribution)}
+            </p>
+            <p className="mt-1 text-xs text-[var(--console-muted)]">
+              {t("按订单创建时归属统计，独立业绩不计入现有导师团队。")}
+            </p>
+          </div>
+        )}
       {error && (
         <div
           role="alert"

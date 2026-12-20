@@ -204,13 +204,24 @@ async def run(browser_name, output):
                             }
                         ]
                     }
+                elif path.endswith("/destination"):
+                    assert request.post_data_json == {"expectedVersion": 1}
+                    if state.get("blocked"):
+                        status, value = 409, {"code": "PAYOUT_SUSPENDED"}
+                    else:
+                        value = {
+                            "withdrawalId": account_id,
+                            "version": 1,
+                            "accountReference": "vault_demo_1234",
+                        }
                 elif path.startswith("/api/admin/withdrawals/") and path.endswith(
                     "/payout-review-details"
                 ):
                     value = {
                         "ownerName": "验收收款人",
                         "accountLabel": "验收账户",
-                        "accountReference": "vault_demo_1234",
+                        "accountReference": "••••1234",
+                        "payoutBlocked": state.get("blocked", False),
                         "provider": "bank",
                         "amount": "10.00",
                         "frozenBalance": "10.00",
@@ -286,8 +297,26 @@ async def run(browser_name, output):
                         state["reposts"].append(body)
                         await route.fulfill(
                             status=201,
-                            json={"id": account_id, "amount": body["amount"], "status": "pending"},
+                            json={
+                                "id": account_id,
+                                "amount": body["amount"],
+                                "status": "pending",
+                                "userId": state["owner"],
+                                "accountScope": "platform",
+                            },
                         )
+                        return
+                    if state.get("empty_receipt"):
+                        state["empty_key"] = body["idempotencyKey"]
+                        state["intents"][state["empty_key"]] = {
+                            "id": account_id,
+                            "amount": body["amount"],
+                            "accountId": body["accountId"],
+                            "userId": state["owner"],
+                            "accountScope": "platform",
+                            "status": "pending",
+                        }
+                        await route.fulfill(status=200, json={})
                         return
                     state["posts"] += 1
                     item = {
@@ -481,6 +510,23 @@ async def run(browser_name, output):
                 await expect(amount).to_have_value("")
                 assert len(state["reposts"]) == 1 and state["reposts"][0]["accountId"] == account_id
                 results["resubmit_requires_explicit_confirmation"] = True
+                state["empty_receipt"] = True
+                await amount.fill("7.55")
+                await page.get_by_role("button", name="提交提现申请", exact=True).click()
+                verify = page.get_by_role("button", name="核对上次申请结果", exact=True)
+                await expect(verify).to_be_enabled()
+                await expect(amount).to_have_value("7.55")
+                assert (
+                    await page.evaluate(
+                        "k=>JSON.parse(localStorage.getItem(k)).idempotencyKey", key
+                    )
+                    == state["empty_key"]
+                )
+                state["empty_receipt"] = False
+                await verify.click()
+                await expect(amount).to_have_value("")
+                assert not state["posts"]
+                results["empty_receipt_requires_lookup"] = True
                 results["treasury_amount_visible_and_legible"] = True
                 for width, route in [
                     (390, "/admin/mobile/treasury/"),
@@ -505,6 +551,22 @@ async def run(browser_name, output):
                         return (Math.max(foreground, surface) + 0.05) / (Math.min(foreground, surface) + 0.05);
                     }""")
                     assert ratio >= 4.5, (width, ratio)
+                    await page.evaluate(
+                        "Object.defineProperty(navigator,'clipboard',{value:{writeText:async v=>{window.copied=v}}})"
+                    )
+                    copy = payout.get_by_role("button", name="复制完整付款账户")
+                    await expect(copy).to_be_enabled()
+                    if width == 390:
+                        await copy.click()
+                        await expect(payout.get_by_text("已复制付款账户")).to_be_visible()
+                        assert await page.evaluate("window.copied") == "vault_demo_1234"
+                    else:
+                        state["blocked"] = True
+                        await copy.click()
+                        await expect(copy).to_have_count(0)
+                        assert not await page.evaluate("Boolean(window.copied)")
+                        state["blocked"] = False
+                    results["live_destination_check_" + str(width)] = True
                     await expect(payout.get_by_label("渠道成功流水号")).to_be_visible()
                     await payout.get_by_role("button", name="驳回 / 确认失败").click()
                     await expect(payout.get_by_label("已核对的渠道失败凭据")).to_be_visible()

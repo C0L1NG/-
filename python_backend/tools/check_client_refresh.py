@@ -49,9 +49,12 @@ async def verify(base, data):
             size = int(query.get("pageSize", ["8"])[0])
             state["calls"].append(["agent" if agent else "admin", page])
             values = records if agent else audits
-            if state["changed"]:
+            if not agent and query.get("q"):
+                await asyncio.sleep(0.45)
+                values = []
+            if state["changed"] and values:
                 updated = (
-                    dict(values[0], commissionAmount="-10.00")
+                    dict(values[0], settlementStatus="REVERSED")
                     if agent
                     else dict(values[0], settlementStatus="REVERSED")
                 )
@@ -86,6 +89,7 @@ async def verify(base, data):
         await expect(page.locator(".partner-ledger-row").filter(has_text="#NEW")).to_have_count(1)
         await expect(page.locator(".partner-ledger-row")).to_have_count(16)
         await expect(page.get_by_text("17 笔分润记录")).to_be_visible()
+        state["changed"] = False
         await page.goto(base + "/agent/")
         await page.get_by_role("button", name="显示金额", exact=True).click()
         await expect(page.get_by_role("button", name="隐藏金额", exact=True)).to_be_visible()
@@ -94,6 +98,13 @@ async def verify(base, data):
         await page.get_by_role("button", name="隐藏金额", exact=True).click()
         await page.reload()
         await expect(page.get_by_role("button", name="显示金额", exact=True)).to_be_visible()
+        await expect(page.locator(".partner-ledger-row")).to_have_count(2)
+        await page.locator(".partner-ledger-row").first.click()
+        dialog = page.get_by_role("dialog")
+        await expect(dialog).to_contain_text("实际入账")
+        state["changed"] = True
+        await page.evaluate("window.dispatchEvent(new Event('focus'))")
+        await expect(dialog).to_contain_text("原入账金额（已冲正）")
         state["changed"] = False
         await page.goto(base + "/admin/mobile/audit/")
         await expect(page.get_by_role("button", name="展开 AUDIT-0001 资金分账")).to_be_visible()
@@ -106,6 +117,10 @@ async def verify(base, data):
         original = page.get_by_role("button", name="收起 AUDIT-0001 资金分账")
         await expect(original).to_be_visible()
         await expect(original).to_contain_text("已冲正")
+        await page.get_by_role("textbox").fill("NO-MATCH")
+        await expect(original).to_have_count(0)
+        await expect(page.get_by_text("13 笔", exact=True)).to_have_count(0)
+        await expect(page.get_by_text("暂无订单流水。")).to_be_visible()
         restricted = await browser.new_page(viewport={"width": 430, "height": 932})
         restricted.on("pageerror", lambda error: errors.append(str(error)))
         await restricted.add_init_script(
@@ -123,6 +138,8 @@ async def verify(base, data):
         print(
             json.dumps(
                 {
+                    "homeReversalRefreshed": True,
+                    "searchClearsPreviousAudit": True,
                     "visiblePagesRefreshed": True,
                     "expandedAuditUpdated": True,
                     "privacySurvivesReload": True,

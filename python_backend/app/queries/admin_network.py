@@ -42,9 +42,29 @@ async def network_page(session, parent_id, page, page_size, window, query, *, de
     rows = (
         await session.execute(base.order_by(*order).offset((page - 1) * page_size).limit(page_size))
     ).all()
+    historical = {}
+    if detailed and not parent_id and not query:
+        # Later binding removes former roots from the tree. Keep their old
+        # unparented orders (including subsequent reversals) in a separate bucket.
+        def independent(events):
+            return (
+                select(func.sum(events.c.amount))
+                .join(User, User.id == events.c.owner)
+                .where(User.parent_id.is_not(None))
+                .scalar_subquery()
+            )
+
+        previous_gmv, previous_platform = (
+            await session.execute(select(independent(team_gmv), independent(team_platform)))
+        ).one()
+        historical = {
+            "independentGmv": money(previous_gmv),
+            "independentPlatformContribution": money(previous_platform),
+        }
     ids = [user.id for user, *_ in rows]
     if not ids:
         return {
+            **historical,
             "items": [],
             "page": page,
             "pageSize": page_size,
@@ -85,6 +105,7 @@ async def network_page(session, parent_id, page, page_size, window, query, *, de
         "pageSize": page_size,
         "total": total,
         "totalPages": (total + page_size - 1) // page_size,
+        **historical,
         "items": [
             {
                 "id": str(user.id),

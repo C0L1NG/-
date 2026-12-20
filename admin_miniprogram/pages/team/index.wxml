@@ -6,6 +6,11 @@
   </view>
   <view wx:if="{{updatedAt}}" class="muted small">{{copy['更新于']}} {{updatedAt}}</view>
   <view class="muted">{{copy['本月平台贡献排序 · UTC']}}</view>
+  <view wx:if="{{independentGmv && (independentGmv !== '0.00' || independentPlatformContribution !== '0.00')}}" class="card">
+    <view class="strong">{{copy['绑定前独立业绩']}}</view>
+    <view class="mono">GMV ¥{{fmt.amount(independentGmv)}} · {{copy['平台贡献']}} ¥{{fmt.amount(independentPlatformContribution)}}</view>
+    <view class="muted small">{{copy['按订单创建时归属统计，独立业绩不计入现有导师团队。']}}</view>
+  </view>
   <view wx:for="{{items}}" wx:key="id" class="card">
     <view bindtap="toggle" data-id="{{item.id}}">
       <view class="team-head">
@@ -16,7 +21,7 @@
       <view class="metrics">
         <view><view class="muted small">{{copy['团队 GMV']}}</view><view class="value">¥{{fmt.amount(item.teamGmv)}}</view>
         </view>
-        <view><view class="muted small">{{copy['平台贡献']}}</view><view class="value gain">¥{{fmt.amount(item.teamPlatformContribution)}}</view>
+        <view><view class="muted small">{{copy['平台贡献']}}</view><view class="value {{fmt.tone(item.teamPlatformContribution)}}">¥{{fmt.amount(item.teamPlatformContribution)}}</view>
         </view>
         <view><view class="muted small">{{copy['直属']}}</view><view class="value">{{item.teamSize}}</view>
         </view>
@@ -34,9 +39,9 @@
           <view wx:else class="muted small">{{copy['钱包可用余额']}} <text class="mono">¥{{fmt.amount(child.balance)}}</text>
           </view>
         </view>
-        <view class="gain mono">{{copy['导师 ¥']}}{{fmt.amount(child.mentorPaidUp)}}</view>
+        <view class="{{fmt.tone(child.mentorPaidUp)}} mono">{{copy['导师 ¥']}}{{fmt.amount(child.mentorPaidUp)}}</view>
       </view>
-      <view wx:if="{{childError}}" class="error" bindtap="children">{{childError}} {{copy['· 重试']}}</view>
+      <view wx:if="{{childError}}" class="error" bindtap="retryChildren">{{childError}} {{copy['· 重试']}}</view>
       <button wx:if="{{childPage < childTotalPages}}" class="secondary spaced" loading="{{childLoading}}" bindtap="children">{{copy['加载二级成员']}}</button>
     </view>
   </view>

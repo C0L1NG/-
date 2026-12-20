@@ -38,11 +38,13 @@ export function RefreshStatus({
   busy,
   onRefresh,
   demo = false,
+  scheduleOnly = false,
 }: {
   at: string | null;
   busy: boolean;
   onRefresh: () => void;
   demo?: boolean;
+  scheduleOnly?: boolean;
 }) {
   const { t } = useWorkspaceLanguage();
   return (
@@ -50,9 +52,11 @@ export function RefreshStatus({
       <span>
         {demo
           ? t("演示快照 · 2026-10-03 UTC")
-          : at
-            ? `${t("更新于")} ${at.slice(11, 19)} UTC ${t("· 每分钟刷新")}`
-            : t("正在读取最新数据")}
+          : scheduleOnly
+            ? t("· 每分钟刷新").replace(/^·\s*/, "")
+            : at
+              ? `${t("更新于")} ${at.slice(11, 19)} UTC ${t("· 每分钟刷新")}`
+              : t("正在读取最新数据")}
       </span>
       <button
         type="button"

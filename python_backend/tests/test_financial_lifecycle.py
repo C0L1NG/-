@@ -561,7 +561,7 @@ async def test_admin_ticket_and_verified_payout_details_remain_admin_only(postgr
         assert (await client.get(detail, headers=agent_headers)).status_code == 401
         assert (await client.get(detail, headers=admin_headers)).json()[
             "accountReference"
-        ] == "vault_real_reference"
+        ] == "••••ence"
         ticket = (await client.post("/api/auth/admin/web-ticket", headers=admin_headers)).json()[
             "ticket"
         ]

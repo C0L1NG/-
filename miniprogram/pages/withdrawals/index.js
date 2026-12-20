@@ -6,6 +6,7 @@ const {
   validWithdrawalDraft,
   selectDestination,
   matchesWithdrawal,
+  validReceipt,
   isMissingWithdrawal,
   withdrawalBlockMessages,
 } = require("../../services/withdrawal-recovery");
@@ -375,22 +376,18 @@ localizedPage(
                 amount: "",
                 accountId: "",
                 accountLabel: "",
-                error: translate(
-                  "未查到原申请，原账户已不可用。请重新选择收款账户。",
-                ),
+                error: "未查到原申请，原账户已不可用。请重新选择收款账户。",
               });
               return null;
             }
             if (this.data.wallet.blockReason) {
-              this.setData({ error: translate(this.data.wallet.blockMessage) });
+              this.setData({ error: this.data.wallet.blockMessage });
               return null;
             }
             if (!confirmed) {
               this.setData({
                 confirmKey: pending.idempotencyKey,
-                error: translate(
-                  "未查到原申请。请核对金额与账户，确认后才能重新提交。",
-                ),
+                error: "未查到原申请。请核对金额与账户，确认后才能重新提交。",
               });
               return null;
             }
@@ -404,7 +401,16 @@ localizedPage(
           });
         })
         .then((result) => {
-          if (result === null) return;
+          if (result === null && !submitted) return;
+          if (
+            !validReceipt(result, "agent", storageKey.split(":")[1]) ||
+            (!submitted && !result.accountId) ||
+            (submitted &&
+              (normalizeAmount(result.amount) !==
+                normalizeAmount(pending.amount) ||
+                ("accountId" in result && !matchesWithdrawal(pending, result))))
+          )
+            throw new Error("Invalid receipt");
           if (!submitted && !matchesWithdrawal(pending, result)) {
             if (current())
               this.setData({

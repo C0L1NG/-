@@ -5,7 +5,12 @@ localizedPage(
     data: { referral: null, overview: null, error: "", loggedOut: false },
     onShow() {
       if (getApp().globalData.loggedOut) {
-        this.setData({ loggedOut: true, overview: null, referral: null });
+        this.setData({
+          loggedOut: true,
+          overview: null,
+          referral: null,
+          pendingReferral: getApp().globalData.pendingReferral || "",
+        });
         return;
       }
       const revision = (this._revision = (this._revision || 0) + 1);
@@ -47,7 +52,7 @@ localizedPage(
           if (revision === this._revision)
             this.setData({
               error: error.message,
-              pendingReferral: Boolean(getApp().globalData.pendingReferral),
+              pendingReferral: getApp().globalData.pendingReferral || "",
             });
         });
     },
@@ -122,7 +127,7 @@ localizedPage(
       getApp().abandonReferral((referral) => this.login(referral));
     },
     login(referral) {
-      getApp()
+      return getApp()
         .authenticate(typeof referral === "string" ? referral : undefined)
         .then(() => {
           this.setData({ loggedOut: false, pendingReferral: false });
@@ -131,7 +136,7 @@ localizedPage(
         .catch((error) =>
           this.setData({
             error: error.message,
-            pendingReferral: Boolean(getApp().globalData.pendingReferral),
+            pendingReferral: getApp().globalData.pendingReferral || "",
           }),
         );
     },

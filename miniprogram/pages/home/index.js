@@ -132,6 +132,10 @@ localizedPage(
     openPoster() {
       wx.switchTab({ url: "/pages/profile/index" });
     },
+    toggleEntry(event) {
+      const id = event.currentTarget.dataset.id;
+      this.setData({ entryId: this.data.entryId === id ? "" : id });
+    },
     openLedger() {
       wx.switchTab({ url: "/pages/ledger/index" });
     },

@@ -18,7 +18,7 @@ function mount(file, request) {
     Page: (value) => {
       definition = value;
     },
-    wx: {},
+    wx: { getStorageSync: () => "session" },
     getApp: () => ({}),
   });
   return {
@@ -102,4 +102,86 @@ test("progress keeps the latest successful data after out-of-order refreshes", a
   assert.equal(page.data.share, 70);
   assert.equal(page.data.loading, false);
   assert.equal(page.data.error, "network");
+});
+
+test("daily data cannot survive UTC rollover or access denial", async () => {
+  let status = 500;
+  const page = mount(
+    "admin_miniprogram/pages/dashboard/index.js",
+    async (path) => {
+      if (path.includes("period=day")) throw { statusCode: status };
+      return { platformTotalRevenue: "200.00" };
+    },
+  );
+  page.data.dayDate = "2001-01-01";
+  page.data.day = { paidOrderCount: 99 };
+  await page.load();
+  assert.equal(page.data.day, null);
+  assert.match(page.data.allAt, /UTC/);
+  page.data.dayDate = new Date().toISOString().slice(0, 10);
+  page.data.day = { paidOrderCount: 33 };
+  await page.load();
+  assert.equal(page.data.day.paidOrderCount, 33);
+  status = 403;
+  await page.load();
+  assert.equal(page.data.all, null);
+  assert.equal(page.data.day, null);
+});
+
+test("owner child retry replays refresh at the last page, or the original append", async () => {
+  let page,
+    fail = true;
+  const calls = [];
+  vm.runInNewContext(
+    fs.readFileSync("admin_miniprogram/pages/team/index.js", "utf8"),
+    {
+      wx: { getStorageSync: () => "same" },
+      require: () => ({
+        localizedPage: (p) => (page = p),
+        fetchPages: async (url, first, last) => {
+          calls.push([first, last]);
+          if (fail) throw new Error("offline");
+          return { page: last, totalPages: 2, items: [{ id: "new" }] };
+        },
+      }),
+    },
+  );
+  page.setData = (patch) => Object.assign(page.data, patch);
+  Object.assign(page.data, { open: "owner", childPage: 1, childTotalPages: 1 });
+  await page.children(true);
+  fail = false;
+  await page.retryChildren();
+  assert.equal(page.data.children[0].id, "new");
+  fail = true;
+  await page.children();
+  fail = false;
+  await page.retryChildren();
+  assert.deepEqual(calls, [
+    [1, 1],
+    [1, 1],
+    [2, 2],
+    [2, 2],
+  ]);
+});
+
+test("home expands exactly the selected activity and both clients format signs", () => {
+  const page = mount("miniprogram/pages/home/index.js", async () => ({}));
+  const tap = (id) => page.toggleEntry({ currentTarget: { dataset: { id } } });
+  tap("last-month");
+  assert.equal(page.data.entryId, "last-month");
+  tap("new");
+  assert.equal(page.data.entryId, "new");
+  tap("new");
+  assert.equal(page.data.entryId, "");
+  for (const root of ["miniprogram", "admin_miniprogram"]) {
+    const module = { exports: {} };
+    vm.runInNewContext(fs.readFileSync(root + "/services/format.wxs", "utf8"), {
+      module,
+    });
+    const { tone, amount } = module.exports;
+    assert.equal(tone("-10.01"), "refund-amount");
+    assert.equal(tone("0.00"), "neutral");
+    assert.equal(tone("0.01"), "gain");
+    assert.equal(amount("-10000.01"), "−10,000.01");
+  }
 });

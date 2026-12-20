@@ -282,6 +282,8 @@ export type NetworkDetailPage = {
   total: number;
   totalPages: number;
   items: NetworkDetailNode[];
+  independentGmv?: string | null;
+  independentPlatformContribution?: string | null;
 };
 
 export type WalletState = {

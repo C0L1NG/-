@@ -3,7 +3,7 @@
 import { WithdrawalQueue } from "./withdrawal-queue";
 import { ChannelEvidenceForm } from "./channel-evidence-form";
 import { useWorkspaceLanguage } from "@/lib/workspace-language";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { AgentApiError, apiPost, payoutBlockMessages } from "@/lib/api";
 import { adminGet } from "@/lib/admin-api";
 import { SystemHealthPanel } from "./system-health";
@@ -34,6 +34,85 @@ export function AdminTreasury({
   const [details, setDetails] = useState<PayoutReviewDetails | null>(null);
   const [detailError, setDetailError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const epoch = useRef(0);
+  const [revision, setRevision] = useState(0);
+  const openId = details?.withdrawalId;
+  const loadedAt = useRef("");
+  useEffect(() => {
+    if (!openId || demo) return;
+    // Opening the sheet already fetched the details. Revalidate on subsequent refreshes.
+    if (loadedAt.current === `${openId}:${refreshKey}:${revision}`) return;
+    const controller = new AbortController();
+    const check = ++epoch.current;
+    setChecking(true);
+    setCopied(false);
+    adminGet<PayoutReviewDetails>(
+      `/api/admin/withdrawals/${openId}/payout-review-details`,
+      controller.signal,
+    )
+      .then((latest) => {
+        if (check !== epoch.current || controller.signal.aborted) return;
+        if (latest.withdrawalId !== openId) throw new Error();
+        setDetails(latest);
+        setCopyFailed(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted && check === epoch.current) {
+          setCopyFailed(true);
+          setDetailError("无法读取付款账户");
+        }
+      })
+      .finally(() => {
+        if (check === epoch.current && !controller.signal.aborted)
+          setChecking(false);
+      });
+    return () => {
+      controller.abort();
+      epoch.current++;
+    };
+  }, [openId, refreshKey, revision, demo]);
+  async function copyDestination() {
+    if (!details || checking || busy || copyFailed || copied) return;
+    const check = epoch.current;
+    const id = details.withdrawalId;
+    setBusy(id);
+    setDetailError("");
+    try {
+      const result = await apiPost<{
+        withdrawalId: string;
+        version: number;
+        accountReference: string;
+      }>(
+        `/api/admin/withdrawals/${id}/destination`,
+        { expectedVersion: details.version },
+        AbortSignal.timeout(15000),
+      );
+      if (check !== epoch.current) return;
+      if (
+        result.withdrawalId !== id ||
+        result.version !== details.version ||
+        !result.accountReference ||
+        !result.accountReference.endsWith(details.accountReference.slice(-4))
+      )
+        throw new Error();
+      try {
+        await navigator.clipboard.writeText(result.accountReference);
+        if (check === epoch.current) setCopied(true);
+      } catch {
+        setDetailError("无法复制，请允许剪贴板权限后重试");
+      }
+    } catch {
+      if (check === epoch.current) {
+        setCopyFailed(true);
+        setDetailError("付款资格未确认，请刷新后重新核对。");
+        setRevision((x) => x + 1);
+      }
+    } finally {
+      setBusy("");
+    }
+  }
   const [selected, setSelected] = useState<WithdrawalData | null>(null);
   const [action, setAction] = useState<
     "start" | "confirm" | "reject" | "takeover"
@@ -67,8 +146,7 @@ export function AdminTreasury({
   };
   const [items, setItems] = useState<WithdrawalData[]>([]),
     [page, setPage] = useState(1),
-    [total, setTotal] = useState(0),
-    [revision, setRevision] = useState(0);
+    [total, setTotal] = useState(0);
   const [error, setError] = useState(""),
     [loading, setLoading] = useState(!demo),
     [busy, setBusy] = useState("");
@@ -174,6 +252,7 @@ export function AdminTreasury({
     nextAction?: "start" | "confirm" | "reject",
   ) {
     setCopied(false);
+    setCopyFailed(false);
     setDetails(null);
     setSelected(item);
     setDetailError("");
@@ -186,6 +265,9 @@ export function AdminTreasury({
       const latest = await adminGet<PayoutReviewDetails>(
         `/api/admin/withdrawals/${item.id}/payout-review-details`,
       );
+      if (latest.withdrawalId !== item.id) throw new Error("无法读取付款账户");
+      loadedAt.current = `${item.id}:${refreshKey}:${revision}`;
+      setChecking(false);
       setDetails(latest);
       setAction(
         latest.canTakeOver
@@ -474,19 +556,12 @@ export function AdminTreasury({
               !mismatch &&
               details.canReview &&
               details.status === "processing" &&
-              !details.payoutBlocked && (
+              !details.payoutBlocked &&
+              !copyFailed && (
                 <button
                   className="rounded-full bg-[var(--console-raised)] px-4 py-2 text-sm"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(
-                        details.accountReference,
-                      );
-                      setCopied(true);
-                    } catch {
-                      setDetailError("无法复制，请允许剪贴板权限后重试");
-                    }
-                  }}
+                  disabled={Boolean(busy) || checking || copied}
+                  onClick={copyDestination}
                 >
                   {copied ? t("已复制付款账户") : t("复制完整付款账户")}
                 </button>

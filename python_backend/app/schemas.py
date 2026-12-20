@@ -162,6 +162,8 @@ class NetworkDetailNode(NetworkNode):
 
 
 class NetworkDetailPage(NetworkPage):
+    independentGmv: str | None = None
+    independentPlatformContribution: str | None = None
     items: list[NetworkDetailNode]
 
 

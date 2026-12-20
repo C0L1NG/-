@@ -16,7 +16,7 @@
       <view class="vault-label">{{copy['平台净收益池']}} <text class="rate">30%</text>
       </view>
       <view class="balance {{all.platformTotalRevenue.length > 13 ? 'long' : all.platformTotalRevenue.length > 10 ? 'compact' : ''}}"><text class="currency">¥</text>{{fmt.amount(all.platformTotalRevenue)}}</view>
-      <view class="inline muted small"><image class="mini-icon" src="/assets/verify.png"/>{{copy['已扣除退款冲正']}}</view>
+      <view class="inline muted small"><image class="mini-icon" src="/assets/verify.png"/>{{copy['已扣除退款冲正']}} · {{allAt}}</view>
       <view class="actions">
         <button class="button" bindtap="web" data-destination="dashboard"><image class="mini-icon" src="/assets/withdraw.png"/>{{copy['提现与对账']}}</button>
         <button class="secondary" bindtap="web" data-destination="treasury"><image class="mini-icon" src="/assets/statement.png"/>{{copy['资金管理']}}</button>
@@ -27,8 +27,9 @@
   <view wx:if="{{day}}" class="card">
     <view class="section-head"><text class="strong">{{copy['今日运行']}}</text><text class="muted small">UTC</text>
     </view>
+    <view class="muted small">{{copy['更新于']}} {{dayAt}}</view>
     <view class="stats">
-      <view><view class="muted small">{{copy['净收益']}}</view><view class="value gain">¥{{fmt.amount(day.platformTotalRevenue)}}</view>
+      <view><view class="muted small">{{copy['净收益']}}</view><view class="value {{fmt.tone(day.platformTotalRevenue)}}">¥{{fmt.amount(day.platformTotalRevenue)}}</view>
       </view>
       <view><view class="muted small">{{copy['成单']}}</view><view class="value">{{day.paidOrderCount}}</view>
       </view>
@@ -43,7 +44,7 @@
     </view>
     <view class="menu">{{copy['全网净成交 GMV']}} <text class="strong">¥{{fmt.amount(all.totalGmv)}}</text>
     </view>
-    <view class="menu">{{copy['代理净分成']}} <text class="gain">¥{{fmt.amount(all.agentCommissionPool)}}</text>
+    <view class="menu">{{copy['代理净分成']}} <text class="{{fmt.tone(all.agentCommissionPool)}}">¥{{fmt.amount(all.agentCommissionPool)}}</text>
     </view>
     <view class="menu">{{copy['网络合伙人']}} <text class="strong">{{all.agentCount}} {{copy['人']}}</text>
     </view>

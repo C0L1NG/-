@@ -26,7 +26,7 @@
       </view>
       <view wx:if="{{wallet}}" class="inline estimate">
         <text class="muted">{{copy['今日净入账 · UTC']}}</text>
-        <text class="gain">{{hidden ? '¥••••' : wallet.todayNetDisplay}}</text>
+        <text class="{{hidden ? 'neutral' : fmt.tone(wallet.todayNetEarnings)}}">{{hidden ? '¥••••' : wallet.todayNetDisplay}}</text>
       </view>
       <view class="actions">
         <button class="button" bindtap="openSettlement"><image class="mini-icon" src="/assets/withdraw.png"/>{{copy['申请提现']}}</button>
@@ -38,7 +38,7 @@
   <view wx:if="{{overview}}" class="card bento summary">
     <view><view class="muted">{{copy['历史净收益 · CNY']}}</view><view class="value">¥{{hidden ? '••••' : fmt.amount(overview.totalEarned)}}</view>
     </view>
-    <view><view class="muted">{{copy['今日预计 · UTC']}}</view><view class="value gain">¥{{hidden ? '••••' : fmt.amount(overview.todayEstimatedEarnings)}}</view>
+    <view><view class="muted">{{copy['今日预计 · UTC']}}</view><view class="value {{hidden ? 'neutral' : fmt.tone(overview.todayEstimatedEarnings)}}">¥{{hidden ? '••••' : fmt.amount(overview.todayEstimatedEarnings)}}</view>
     </view>
   </view>
   <view class="card recent">
@@ -46,13 +46,18 @@
       <view class="strong">{{copy['最新分润']}}</view>
       <view class="gain small" bindtap="openLedger">{{copy['查看全部 →']}}</view>
     </view>
-    <view wx:for="{{items}}" wx:key="id" class="activity" bindtap="openLedger">
+    <view wx:for="{{items}}" wx:key="id" class="activity" bindtap="toggleEntry" data-id="{{item.id}}">
       <view class="icon {{item.entryType === 'refund' ? 'refund' : item.roleType === 'PARENT' ? 'team' : ''}}">
         <image src="{{item.entryType === 'refund' ? '/assets/refund.png' : item.roleType === 'PROMOTER' ? '/assets/bag.png' : '/assets/partners.png'}}"/>
       </view>
       <view class="activity-main">
         <view class="strong">{{item.entryType === 'refund' ? copy['退款冲正'] : item.roleType === 'PROMOTER' ? copy['自己出单'] : copy['团队奖励']}}</view>
         <view class="muted small">{{item.ratePercent}}% · {{fmt.brief(item.settledAt)}}</view>
+        <block wx:if="{{entryId === item.id}}">
+          <view class="mono small">{{item.orderNo}}</view>
+          <view class="small">{{copy['利润池']}} ¥{{hidden ? '••••' : fmt.amount(item.orderProfitAmount)}}</view>
+          <view class="small">{{item.settlementStatus === 'REVERSED' ? copy['已冲正'] : copy['已结算']}} · {{item.settledAt}}</view>
+        </block>
       </view>
       <view class="gain {{item.entryType === 'refund' ? 'refund-amount' : item.settlementStatus === 'REVERSED' ? 'reversed-amount' : ''}}">{{item.entryType === 'refund' ? '−¥' : item.settlementStatus === 'REVERSED' ? copy['原 ¥'] : '+¥'}}{{hidden ? '••••' : fmt.amount(item.displayAmount)}}</view>
     </view>

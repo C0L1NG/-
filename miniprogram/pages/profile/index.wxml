@@ -7,6 +7,9 @@
   </view>
   <view wx:if="{{loggedOut}}" class="card">
     <view class="muted">{{copy['已安全退出']}}</view>
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <view wx:if="{{pendingReferral}}" class="mono">{{copy['待绑定邀请']}} · {{pendingReferral}}</view>
+    <button wx:if="{{pendingReferral}}" class="secondary spaced" bindtap="abandonReferral">{{copy['不使用此邀请']}}</button>
     <button class="button spaced" bindtap="login">{{copy['微信重新登录']}}</button>
   </view>
   <block wx:else>

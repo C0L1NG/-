@@ -35,8 +35,14 @@ App({
     this.authenticate(referralFrom(options) || savedReferral());
   },
   onShow(options) {
-    if (this.globalData.loggedOut) return;
     const referral = referralFrom(options);
+    if (this.globalData.loggedOut) {
+      if (referral) {
+        this.globalData.pendingReferral = referral;
+        rememberReferral(referral);
+      }
+      return;
+    }
     if (
       referral &&
       referral !== this.globalData.pendingReferral &&

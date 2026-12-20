@@ -12,7 +12,8 @@ function mount(request, storage = new Map(), ready = Promise.resolve()) {
         name.endsWith("/locale")
           ? {
               localizedPage: (value) => (definition = value),
-              translate: (text) => text,
+              translate: (text) =>
+                require("../services/locale").translate(text, "en"),
             }
           : name.includes("privacy")
             ? { syncPrivacy() {} }
@@ -82,7 +83,9 @@ test("unknown withdrawal survives reload, locks its payload and looks up instead
     if (options.method === "POST") {
       posts++;
       accepted.set(options.data.idempotencyKey, {
-        id: "accepted",
+        id: "bbbbbbbb-1111-4111-8111-111111111111",
+        userId: "qa-user",
+        accountScope: "agent",
         amount: options.data.amount,
         accountId: options.data.accountId,
         status: "pending",
@@ -180,7 +183,9 @@ test("recovery keeps the draft when the original request differs", async () => {
   const page = mount(async (path, options) => {
     if (options?.method === "POST") postCount++;
     return {
-      id: "original",
+      id: "bbbbbbbb-1111-4111-8111-111111111111",
+      userId: "qa-user",
+      accountScope: "agent",
       amount: "5.00",
       accountId: "other",
       status: "rejected",
@@ -209,7 +214,9 @@ test("matching recovery displays the rejected state and server reason", async ()
     async (path) =>
       path.includes("/withdrawal-intents?")
         ? {
-            id: "original",
+            id: "bbbbbbbb-1111-4111-8111-111111111111",
+            userId: "qa-user",
+            accountScope: "agent",
             amount: "10.00",
             accountId: "mine",
             status: "rejected",
@@ -449,7 +456,13 @@ test("only explicit re-confirmation after a missing lookup can send the saved re
     if (o?.method === "POST") {
       posts++;
       assert.deepEqual(o.data, draft);
-      return { status: "pending" };
+      return {
+        id: "bbbbbbbb-1111-4111-8111-111111111111",
+        amount: draft.amount,
+        userId: "qa-user",
+        accountScope: "agent",
+        status: "pending",
+      };
     }
     if (path.includes("withdrawal-intents"))
       throw { statusCode: 404, data: { code: "WITHDRAWAL_INTENT_NOT_FOUND" } };
@@ -462,6 +475,11 @@ test("only explicit re-confirmation after a missing lookup can send the saved re
   await page.submit();
   assert.equal(posts, 0);
   assert.equal(page.data.confirmKey, draft.idempotencyKey);
+  const locale = require("../services/locale");
+  assert.match(
+    locale.feedback(page.data.error, "en"),
+    /Check the amount and account/,
+  );
   await page.confirmResubmit();
   assert.equal(posts, 1);
   assert.equal(storage.has(key), false);
@@ -471,4 +489,45 @@ test("only explicit re-confirmation after a missing lookup can send the saved re
   assert.equal(posts, 1);
   assert.equal(page.data.storageFailed, true);
   assert.equal(storage.get(key).idempotencyKey, "malformed");
+});
+
+test("malformed or foreign success receipts preserve the same key and never repost", async () => {
+  const valid = {
+    id: "bbbbbbbb-1111-4111-8111-111111111111",
+    userId: "qa-user",
+    accountScope: "agent",
+    amount: "10.00",
+    status: "pending",
+  };
+  for (const receipt of [
+    null,
+    {},
+    { ...valid, userId: "else" },
+    { ...valid, accountScope: "platform" },
+    { ...valid, amount: "10.01" },
+    { ...valid, status: "unknown" },
+    { ...valid, id: "" },
+    { ...valid, id: "not-a-uuid" },
+  ]) {
+    const storage = new Map();
+    let posts = 0;
+    const page = mount(async (path, options) => {
+      if (options?.method === "POST") {
+        posts++;
+        return receipt;
+      }
+      if (path.includes("withdrawal-intents"))
+        return { ...valid, accountId: "11111111-1111-4111-8111-111111111111" };
+      return { items: [], total: 0 };
+    }, storage);
+    page.data.amount = "10.00";
+    page.data.accountId = "11111111-1111-4111-8111-111111111111";
+    await page.submit();
+    assert.equal(page.data.recovering, true);
+    assert.ok(storage.get(page.storageKey).idempotencyKey);
+    assert.equal(page.data.amount, "10.00");
+    await page.submit();
+    assert.equal(posts, 1);
+    assert.equal(storage.has(page.storageKey), false);
+  }
 });
