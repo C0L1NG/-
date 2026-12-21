@@ -15,11 +15,13 @@ from .models import AuthRateLimit, PaymentInbox
 from .operations import persist_reconciliation, record_worker_health
 from .payments import retry_payment_inbox
 from .reconciliation import reconcile
+from .worker_health import clear_heartbeats, record_heartbeat
 
 logger = logging.getLogger("commission.worker")
 
 
 async def run():
+    clear_heartbeats()
     factory, engine = make_session_factory(Settings.from_env().database_url)
     stopped = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -74,6 +76,8 @@ async def run():
                 await record_worker_health(factory, name, error)
             except Exception as exc:
                 logger.error("worker_health_failed name=%s error_type=%s", name, type(exc).__name__)
+                error = type(exc).__name__
+            record_heartbeat(name, error is None)
             try:
                 await asyncio.wait_for(stopped.wait(), timeout=interval)
             except TimeoutError:

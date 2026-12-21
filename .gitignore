@@ -14,3 +14,12 @@ showcase-site/
 python_backend/.env
 web/.env.local
 **/.ruff_cache/
+
+# Private deployment settings and downloaded image references
+.env.*
+!.env.example
+release-images.env
+/images.tar.gz
+/folio-deploy.tar.gz
+/SHA256SUMS
+/REVISION

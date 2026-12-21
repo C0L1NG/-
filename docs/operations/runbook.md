@@ -54,25 +54,52 @@ python_backend/.venv/bin/python python_backend/tools/migrate.py check
 
 API 和 worker 必须使用相同数据库、JWT 配置和渠道参数。Next 与 API 使用同一 BFF_CONTEXT_SECRET。Web 两个 API 地址指向现行 Python 服务，WEB_ORIGIN 是浏览器实际 HTTPS origin。数据库、JWT、BFF、渠道签名分别使用独立随机秘密。
 
-新库可使用根目录 compose.yaml：先由数据库负责人创建非超级用户运行账户并授予下述权限。填写 POSTGRES_PASSWORD、COMPOSE_DATABASE_URL（运行账户）、COMPOSE_MIGRATION_DATABASE_URL（迁移所有者账户，主机名 database，密码须 URL 编码）、JWT_SECRET、BFF_CONTEXT_SECRET、AGENT_REFERRAL_BASE_URL、WEB_ORIGIN。首次安装先 `docker compose build`、`docker compose up -d database`、`docker compose run --rm migrate`，再由数据库负责人创建并授权运行角色，最后 `docker compose up -d`。后续启动按数据库健康 → 迁移成功 → API 就绪 → Web 顺序运行。worker 独立运行。API/Web 仅绑定宿主机 127.0.0.1 的 3000/3001 端口；外层反向代理负责 HTTPS 和合法域名，小程序访问公开 API 域名。
+## CI 与镜像发布
 
-运行账户不拥有表、不具备 CREATE/ALTER/TRIGGER 管理权限；迁移使用独立所有者账户。本地命令可设置 MIGRATION_DATABASE_URL，与 API 的 DATABASE_URL 分开。已有数据卷先按旧库流程接管，不能删除卷重建。容器定义用于复现服务边界；本轮验证不等于生产部署或镜像已发布。
+普通分支、PR 和手动检查只做验证。运行 `bash scripts/check-stack.sh` 可在本机复现容器作业，需要 Bash、Docker Compose v2.24+、OpenSSL、Python 3.10+。脚本生成随机项目名、临时密码与回环端口，使用独立数据卷，退出时清理该项目的容器与卷。若已构建，可传入 BACKEND_IMAGE 和 WEB_IMAGE，追加 `--no-build`。测试失败会输出合成环境的容器状态、健康记录与日志。
 
-运行账户权限示例（由数据库所有者执行；账户口令通过安全渠道设置，不放入 SQL 文件）：
+容器检查从空库执行迁移与结构校验，用受限角色启动服务。API 的 `/health/ready` 需要访问数据库并核对版本。每个 worker 在本容器中记录两项任务成功时间，启动时清空旧记录，支付恢复超过 90 秒或财务审计超过 900 秒未成功会使健康检查失败。Web 就绪后从宿主机检查四个页面和两条鉴权代理。Docker 标记 unhealthy 后仍需由监控告警并排查原因。
 
-```sql
-GRANT USAGE ON SCHEMA public TO commission_app;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO commission_app;
-GRANT INSERT, UPDATE ON users, orders, wallets, platform_wallets,
-  payout_accounts, withdrawals, payment_inbox, worker_health,
-  reconciliation_cases TO commission_app;
-GRANT INSERT ON commission_logs, platform_commission_logs,
-  wallet_movements, payment_events, refunds, withdrawal_actions, reconciliation_claims,
-  withdrawal_evidence, refund_resolutions, payout_destination_access TO commission_app;
-GRANT INSERT, UPDATE, DELETE ON web_login_tickets, auth_rate_limits TO commission_app;
+正式版本使用已合入 main 的提交，推送形如 `v1.2.3` 的新标签。建议在仓库保护版本标签，限制创建和移动权限。GitHub Actions 会等待两个 Python 版本、前端、两个小程序的自动化测试、展示站构建和 Compose 检查全部通过，在独立发布任务中校验标签、提交号和 main 历史。该任务通过 GITHUB_TOKEN 把已测试的 Linux amd64 镜像原样推到 GHCR，并创建 GitHub Release。仓库须允许写入 Packages 和 Releases。标签不能复用。单个镜像推送失败时可能留下部分镜像，以完成的 Release 为准。
+
+`bash scripts/check-release.sh` 在临时 Git 仓库模拟推送与打包，使用真实 Compose 校验解压后的镜像引用。它不会访问外部仓库。该流程不接管生产服务器或微信上架。
+
+## Docker 安装与更新
+
+从 GitHub Release 下载 `folio-deploy.tar.gz` 和 `SHA256SUMS`，在独立目录校验并解压。检查 REVISION 是否对应目标提交。私有镜像需提前登录 GHCR，并具备包读取权限。
+
+```bash
+sha256sum -c SHA256SUMS && tar xzf folio-deploy.tar.gz
+cat REVISION release-images.env
 ```
 
-不要授予财务日志 UPDATE/DELETE。新增迁移后按新对象复核授权；schema 名与账户名按环境替换。使用其他平台已有受限运行角色时，保持同等边界。
+复制 `.env.example` 到部署目录之外受保护的配置文件，权限设为 600。填写 POSTGRES_PASSWORD、COMPOSE_DATABASE_URL（commission_app）、COMPOSE_MIGRATION_DATABASE_URL（迁移所有者）、JWT_SECRET、BFF_CONTEXT_SECRET、AGENT_REFERRAL_BASE_URL 和 WEB_ORIGIN。两个 DSN 以 database 为主机名，密码需 URL 编码。替换示例值并配置实际渠道。生产 WEB_ORIGIN 使用外部 HTTPS 地址。API 与 Web 默认仅绑定 127.0.0.1 的 3000 和 3001 端口，由反向代理提供公开域名。
+
+以下示例在同一个 Bash 会话、解压后的根目录运行。已有实例必须沿用原 Compose 项目名及数据卷，更新前完成备份恢复演练、暂停写入和旧 worker。使用干净的 shell 避免同名变量覆盖配置。
+
+```bash
+set -euo pipefail
+unset BACKEND_IMAGE WEB_IMAGE
+opts=(-p commission --env-file /etc/folio/production.env --env-file release-images.env)
+dc() { docker compose "${opts[@]}" -f compose.yaml "$@"; }
+dc config --images
+dc pull migrate web
+dc up -d --wait --wait-timeout 90 database
+dc run --rm --no-deps migrate
+dc run --rm --no-deps migrate python tools/migrate.py check
+```
+
+从源码构建时，去掉上面第二个 `--env-file release-images.env`，将 `dc pull migrate web` 换成 `dc build migrate web`。API 和 worker 共用迁移任务所用的后端镜像。
+
+首次部署由数据库负责人创建受限 LOGIN 角色 commission_app，使用安全渠道设置与运行 DSN 对应的口令。已有数据库按接管流程处理。每次升级后复核并执行 [运行账户授权](../../scripts/runtime-grants.sql)，独立运维账户按下文另行授权。运行角色不拥有表，不授予 DDL 或修改历史财务日志的权限。
+
+```bash
+dc exec -T database psql -X -U postgres -d commission -v ON_ERROR_STOP=1 < scripts/runtime-grants.sql
+bash scripts/start-stack.sh "${opts[@]}"
+dc ps --all
+```
+
+启动脚本只用已准备的镜像，等待迁移成功、API、worker 和 Web 全部健康，再执行与 CI 一致的 HTTP 验证。验证成功后按上文复核业务再开放流量。失败时保持维护状态，用 `dc logs --tail 100 migrate api worker web` 排查，分享日志前先脱敏。禁止使用 `down -v`。只有确认旧版兼容当前数据库结构时才切回上一份发布包，否则按恢复流程还原已验证的备份。
 
 ## 资金处理规则
 

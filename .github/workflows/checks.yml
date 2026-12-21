@@ -3,11 +3,21 @@ name: checks
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   python-and-contract:
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.12", "3.14"]
     services:
@@ -27,13 +37,14 @@ jobs:
     env:
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/commission_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
+      - run: python -m compileall -q python_backend scripts
       - run: python -m pip install -r python_backend/requirements-dev.txt
-      - run: python -m ruff check python_backend scripts/configure-miniprogram.py scripts/generate-design-tokens.py
-      - run: python -m ruff format --check python_backend scripts/configure-miniprogram.py scripts/generate-design-tokens.py
+      - run: python -m ruff check python_backend scripts/configure-miniprogram.py scripts/generate-design-tokens.py scripts/probe-stack.py
+      - run: python -m ruff format --check python_backend scripts/configure-miniprogram.py scripts/generate-design-tokens.py scripts/probe-stack.py
       - run: python scripts/generate-design-tokens.py --check
       - run: python python_backend/tools/generate_ts_contracts.py --check
       - run: python python_backend/tools/generate_openapi.py --check
@@ -42,7 +53,7 @@ jobs:
       - run: python python_backend/tools/check_restore.py --docker-container ${{ job.services.postgres.id }}
         if: matrix.python == '3.12'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         if: matrix.python == '3.12'
         with:
           node-version: "22"
@@ -69,11 +80,12 @@ jobs:
 
   typescript:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/commission_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
       - uses: pnpm/action-setup@v4
@@ -82,15 +94,57 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm format:check
-      - name: Build and smoke-test the Web image
-        run: |
-          docker build -f web/Dockerfile -t commission-web:check .
-          container=$(docker run --detach --publish 127.0.0.1:3001:3001 commission-web:check)
-          trap 'docker logs "$container"; docker rm -f "$container"' EXIT
-          curl --location --fail --silent --retry 15 --retry-connrefused http://127.0.0.1:3001/login/ > /dev/null
-          curl --location --fail --silent http://127.0.0.1:3001/admin/pc/ > /dev/null
-          curl --location --fail --silent http://127.0.0.1:3001/agent/profile/ > /dev/null
       - run: node scripts/prepare-showcase.mjs
       - run: node scripts/sync-showcase.mjs --check
       - run: pnpm --dir showcase-site install --ignore-workspace --frozen-lockfile
       - run: pnpm --dir showcase-site build
+
+  containers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BACKEND_IMAGE: folio-backend:check
+      WEB_IMAGE: folio-web:check
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check shell scripts
+        run: shellcheck scripts/*.sh
+      - name: Exercise release gates and packaging offline
+        run: bash scripts/check-release.sh
+      - name: Build and verify a disposable Compose stack
+        run: bash scripts/check-stack.sh
+      - name: Save the exact images that passed the smoke test
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: docker save "$BACKEND_IMAGE" "$WEB_IMAGE" | gzip -1 > images.tar.gz
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: verified-images
+          path: images.tar.gz
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [python-and-contract, typescript, containers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release tag and main ancestry
+        run: bash scripts/publish-images.sh --check
+      - uses: actions/download-artifact@v7
+        with:
+          name: verified-images
+      - name: Publish verified images and a digest-pinned release bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-images.sh --publish

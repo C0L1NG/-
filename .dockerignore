@@ -11,3 +11,12 @@
 showcase-site
 docs
 generated
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.tsbuildinfo
+**/.pnpm-store
+release-images.env
+images.tar.gz
+folio-deploy.tar.gz

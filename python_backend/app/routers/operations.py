@@ -17,6 +17,7 @@ from ..models import (
 from ..operations import health_state
 from ..presentation import iso_utc
 from ..security import Identity, current_admin_id, current_admin_identity, verify_write_identity
+from ..worker_health import MAX_AGE
 
 router = APIRouter(prefix="/api/admin", tags=["operations"])
 
@@ -84,7 +85,7 @@ async def system_health(
                 else None,
                 "lastError": rows[name].last_error if name in rows else None,
             }
-            for name, age in (("payment-recovery", 90), ("financial-audit", 900))
+            for name, age in MAX_AGE.items()
         ],
         "unresolvedCases": await session.scalar(
             select(func.count())

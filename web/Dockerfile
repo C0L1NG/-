@@ -17,4 +17,6 @@ COPY --from=builder --chown=node:node /app/web/.next/static ./web/.next/static
 COPY --from=builder --chown=node:node /app/web/public ./web/public
 USER node
 EXPOSE 3001
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:3001/login',{signal:AbortSignal.timeout(4000),redirect:'error'}).then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))"]
 CMD ["node", "web/server.js"]

@@ -12,6 +12,15 @@ x-backend-environment: &backend
   ADMIN_WECHAT_APP_ID: ${ADMIN_WECHAT_APP_ID:-}
   ADMIN_WECHAT_APP_SECRET: ${ADMIN_WECHAT_APP_SECRET:-}
 
+x-runtime: &runtime
+  image: ${BACKEND_IMAGE:-commission-backend:local}
+  restart: unless-stopped
+  environment: *backend
+  stop_grace_period: 45s
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
 services:
   database:
     image: postgres:16
@@ -27,49 +36,42 @@ services:
       timeout: 5s
       retries: 20
   migrate:
+    image: ${BACKEND_IMAGE:-commission-backend:local}
     build:
       context: .
       dockerfile: python_backend/Dockerfile
     command: [python, tools/migrate.py, upgrade]
+    healthcheck:
+      disable: true
     environment:
-      <<: *backend
       DATABASE_URL: ${COMPOSE_MIGRATION_DATABASE_URL:?Set the owner DSN for migrations}
     depends_on:
       database:
         condition: service_healthy
   api:
-    build:
-      context: .
-      dockerfile: python_backend/Dockerfile
-    restart: unless-stopped
-    environment: *backend
+    <<: *runtime
     ports:
-      - 127.0.0.1:3000:3000
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-    healthcheck:
-      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/health/ready',timeout=5)"]
-      interval: 15s
-      timeout: 6s
-      retries: 3
+      - "127.0.0.1:${API_PORT:-3000}:3000"
   worker:
-    build:
-      context: .
-      dockerfile: python_backend/Dockerfile
-    restart: unless-stopped
+    <<: *runtime
     command: [python, -m, app.worker]
-    environment: *backend
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
+    environment:
+      <<: *backend
+      WORKER_HEALTH_DIR: /tmp/commission-health
+    healthcheck:
+      test: [CMD, python, -m, app.worker_health]
+      start_period: 45s
+      interval: 10s
+      timeout: 4s
+      retries: 3
   web:
+    image: ${WEB_IMAGE:-commission-web:local}
     build:
       context: .
       dockerfile: web/Dockerfile
     restart: unless-stopped
     ports:
-      - 127.0.0.1:3001:3001
+      - "127.0.0.1:${WEB_PORT:-3001}:3001"
     environment:
       AGENT_API_BASE_URL: http://api:3000
       ADMIN_API_BASE_URL: http://api:3000

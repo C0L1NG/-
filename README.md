@@ -15,6 +15,10 @@
 
 升级范围、资金接入条件与发布顺序见 [升级记录](docs/implementation/2026-10-03-upgrade.md)。原问题见 [审查报告](docs/reviews/2026-10-03-project-review.md)。
 
+## 容器验证与发布
+
+运行 `bash scripts/check-stack.sh` 验证空库迁移、受限角色、后台任务、API 和 Web。运行 `bash scripts/check-release.sh` 离线演练版本校验和打包。推送已合入 main 的版本标签（如 `v1.2.3`）后，CI 全部成功才会发布已测试镜像和固定镜像摘要的部署包。详见 [部署与恢复手册](docs/operations/runbook.md#ci-与镜像发布)。
+
 ## 本地启动
 
 需要 PostgreSQL 16、Node.js 22、pnpm 11.25、Python 3.12（CI 同时覆盖 3.14）。
