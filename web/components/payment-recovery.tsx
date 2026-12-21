@@ -7,7 +7,11 @@ import { apiPost } from "@/lib/api";
 import type { PaymentInboxPage } from "@/lib/api-contract.generated";
 import { demoPaymentEvents } from "@/lib/admin-finance-demo";
 function isConflict(code: string | null) {
-  return code === "REFUND_ORDER_CONFLICT" || code === "PAYMENT_ORDER_CONFLICT";
+  return (
+    code === "MULTIPLE_REFUND_CONFLICT" ||
+    code === "REFUND_ORDER_CONFLICT" ||
+    code === "PAYMENT_ORDER_CONFLICT"
+  );
 }
 export function PaymentRecovery({
   demo = false,
@@ -152,6 +156,7 @@ export function PaymentRecovery({
                 key={item.status}
                 path={`/api/admin/payment-events/${item.id}`}
                 conflict={isConflict(item.lastError)}
+                multiple={item.lastError === "MULTIPLE_REFUND_CONFLICT"}
                 payment={item.eventType === "paid"}
                 refreshKey={refreshKey}
                 done={() => {

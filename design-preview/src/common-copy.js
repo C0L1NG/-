@@ -1,5 +1,8 @@
 // Generated from design/mini-program-copy.json.
 export default {
+  "已应用": "Applied",
+  "数据发生变化，请下拉刷新。": "Data changed. Pull down to refresh.",
+  "全部订单": "All orders",
   "绑定前独立业绩": "Pre-affiliation performance",
   "按订单创建时归属统计，独立业绩不计入现有导师团队。": "Attribution is fixed at order creation. Earlier independent sales are excluded from the current mentor’s team.",
   "待绑定邀请": "Pending invitation",

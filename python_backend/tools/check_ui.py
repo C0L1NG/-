@@ -101,6 +101,8 @@ async def run(browser_name, output):
                 url = urlsplit(request.url)
                 path, params = url.path, parse_qs(url.query)
                 value, status = {}, 200
+                if path == "/api/agent/activity" and params.get("roleType"):
+                    return await route.fulfill(status=503, json={"code": "ERROR"})
                 if path == "/api/auth/web/exchange":
                     value = {"role": state["exchange_role"]}
                 elif path == "/api/agent/overview":
@@ -239,7 +241,7 @@ async def run(browser_name, output):
                         "rejectionReason": None,
                         "withdrawalId": account_id,
                         "status": state["review_status"],
-                        "canReview": state["review_status"] == "processing",
+                        "canReview": state["review_status"] in ("pending", "processing"),
                         "canTakeOver": state["review_status"] == "handoff",
                     }
                 elif path.endswith("/evidence") and request.method == "POST":
@@ -264,7 +266,11 @@ async def run(browser_name, output):
                                 "status": "processed" if state.get("resolved") else "failed",
                                 "lastError": None
                                 if state.get("resolved")
-                                else "REFUND_ORDER_CONFLICT",
+                                else (
+                                    "MULTIPLE_REFUND_CONFLICT"
+                                    if state.get("multi")
+                                    else "REFUND_ORDER_CONFLICT"
+                                ),
                                 "attempts": 1,
                             }
                         ],
@@ -284,6 +290,22 @@ async def run(browser_name, output):
                         "canClaim": not state.get("claimed"),
                         "elapsedMinutes": 1,
                     }
+                    if state.get("multi"):
+                        value.update(
+                            version="b" * 64,
+                            refunds=[
+                                {
+                                    "id": account_id,
+                                    "reference": "provider:refund-one",
+                                    "amount": "10.00",
+                                },
+                                {
+                                    "id": "other",
+                                    "reference": "provider:refund-two",
+                                    "amount": "10.00",
+                                },
+                            ],
+                        )
                 elif path.endswith("/resolve") and request.method == "POST":
                     state["resolved"] = request.post_data_json
                     value = {"owningOrderId": "other-order"}
@@ -400,6 +422,14 @@ async def run(browser_name, output):
                 assert state["activity_pages"][-1] == 2
                 results["agent_referral_failure_isolated"] = True
                 results["background_refresh_keeps_page_and_detail"] = True
+                await page.get_by_role("button", name="关闭", exact=True).click()
+                await page.get_by_role("button", name="团队奖励 21%").click()
+                await expect(
+                    page.get_by_text("分润明细暂时不可用", exact=False).first
+                ).to_be_visible()
+                await expect(page.get_by_text("— 笔分润记录")).to_be_visible()
+                await expect(page.get_by_role("button", name="加载更早记录")).to_have_count(0)
+                results["failed_query_drops_totals"] = True
 
                 await page.set_viewport_size({"width": 1440, "height": 1000})
                 await page.goto(base + "/admin/pc/?view=treasury")
@@ -454,6 +484,17 @@ async def run(browser_name, output):
                 await page.screenshot(path=str(output / "admin-after.png"), full_page=True)
                 del state["total"]
                 results["withdrawal_queue_shrink_keeps_filter"] = True
+                state["review_status"] = "pending"
+                await page.get_by_role("button", name="查看付款账户", exact=True).click()
+                review = page.get_by_role("dialog")
+                await expect(review.get_by_text("领取并进入付款处理")).to_be_enabled()
+                state["review_status"] = "processing"
+                await page.clock.fast_forward(65000)
+                await expect(review.get_by_text("请选择操作")).to_be_disabled()
+                await expect(review.get_by_text("领取并进入付款处理")).to_have_count(0)
+                await review.get_by_role("button", name="确认成功", exact=True).click()
+                await expect(review.get_by_label("渠道成功流水号")).to_have_value("")
+                results["stale_review_invalidated"] = True
                 await page.goto(base + "/admin/pc/?view=treasury&fundsTab=withdraw")
                 amount = page.get_by_label("提现金额", exact=True)
                 await expect(amount).to_be_in_viewport()
@@ -614,6 +655,18 @@ async def run(browser_name, output):
                 await expect(page.get_by_role("button", name="查询误报处置记录")).to_be_visible()
                 assert state["resolved"]["channelReference"] == "lookup-reference"
                 results["refund_conflict_uses_separate_resolution"] = True
+                state.update(multi=True, resolved=None)
+                await page.reload()
+                await page.get_by_role("button", name="同单多笔退款 · 核对渠道记录").click()
+                await page.get_by_label("核实后选择唯一有效退款").select_option(account_id)
+                await page.get_by_label("渠道核查凭据").fill("provider-verified")
+                await page.get_by_label("核查说明").fill("single refund")
+                await page.get_by_role("checkbox").check()
+                await page.get_by_role("button", name="确认并重新处理订单").click()
+                await expect(page.get_by_role("button", name="查询误报处置记录")).to_be_visible()
+                assert state["resolved"]["validRefund"] == account_id
+                assert state["resolved"]["expectedVersion"] == "b" * 64
+                results["multi_refund_evidence_version"] = True
                 await page.goto(base + "/admin/pc/?view=treasury&fundsTab=account")
                 await page.get_by_role("button", name="下一页", exact=True).last.click()
                 previous = page.get_by_role("button", name="上一页", exact=True).last

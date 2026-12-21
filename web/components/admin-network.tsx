@@ -4,10 +4,9 @@ import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { useEffect, useState } from "react";
 import { ChevronDown, Search, UsersRound } from "lucide-react";
 import { Sheet } from "./agent-ui";
-import { adminGet } from "@/lib/admin-api";
+import { useFinancialPage } from "@/lib/use-financial-page";
 import type {
   NetworkDetailNode,
-  NetworkDetailPage,
   NetworkNode,
 } from "@/lib/api-contract.generated";
 import { demoNetworkNodes } from "@/lib/admin-demo-data";
@@ -21,55 +20,22 @@ type SelectedNode = NetworkNode &
   Partial<Pick<NetworkDetailNode, "walletAvailable">>;
 
 function Children({
-  node,
-  period,
   demo,
-  refreshKey,
+  items,
   onSelect,
+  query,
+  page,
+  setPage,
 }: {
-  node: NetworkNode;
-  period: string;
   demo: boolean;
-  refreshKey: number;
-  onSelect: (node: SelectedNode) => void;
+  items: SelectedNode[];
+  onSelect: (id: string) => void;
+  query: ReturnType<typeof useFinancialPage>;
+  page: number;
+  setPage: React.Dispatch<React.SetStateAction<number>>;
 }) {
   const { t } = useWorkspaceLanguage();
-  const [page, setPage] = useState(1);
-  const [data, setData] = useState<NetworkDetailPage | null>(null);
-  const [loading, setLoading] = useState(!demo);
-  const [error, setError] = useState("");
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    if (demo) return;
-    const controller = new AbortController();
-    setLoading(true);
-    setError("");
-    adminGet<NetworkDetailPage>(
-      `/api/admin/team-network/details?period=${period}&parentId=${node.id}&page=${page}&pageSize=20`,
-      controller.signal,
-    )
-      .then((result) => {
-        if (!controller.signal.aborted) {
-          setData(result);
-          if (page > Math.max(1, result.totalPages))
-            setPage(Math.max(1, result.totalPages));
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setError("二级团队暂时不可用");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [node.id, period, page, demo, retry, refreshKey]);
-  const items = demo
-    ? node.children.map((child) => ({
-        ...child,
-        teamGmv: child.ownGmv,
-        teamPlatformContribution: child.platformContribution,
-      }))
-    : (data?.items ?? []);
+  const { data, error, loading, setRetry } = query;
   return (
     <div className="border-t border-[var(--console-line)] px-5 py-5">
       <p className="mb-4 text-xs text-[var(--console-muted)]">
@@ -97,7 +63,7 @@ function Children({
               <button
                 type="button"
                 className="min-h-11 min-w-0 flex-1 text-left hover:underline"
-                onClick={() => onSelect(child)}
+                onClick={() => onSelect(child.id)}
               >
                 <strong className="block text-sm">
                   {child.displayName === "未命名代理"
@@ -161,15 +127,13 @@ export function AdminNetwork({
   refreshKey?: number;
 }) {
   const { t } = useWorkspaceLanguage();
-  const [data, setData] = useState<NetworkDetailPage | null>(null);
+
   const [page, setPage] = useState(1),
     [query, setQuery] = useState(""),
     [search, setSearch] = useState("");
   const [open, setOpen] = useState<string | null>(null),
-    [selected, setSelected] = useState<SelectedNode | null>(null);
-  const [loading, setLoading] = useState(!demo),
-    [error, setError] = useState(""),
-    [retry, setRetry] = useState(0);
+    [selectedId, setSelected] = useState<string | null>(null);
+  const [childPage, setChildPage] = useState(1);
   useEffect(() => {
     const timer = setTimeout(() => {
       setSearch(query.trim());
@@ -182,43 +146,18 @@ export function AdminNetwork({
     setOpen(null);
     setSelected(null);
   }, [period]);
-  useEffect(() => {
-    if (demo) return;
-    const controller = new AbortController();
-    setLoading(true);
-    setError("");
-    const params = new URLSearchParams({
-      period,
-      page: String(page),
-      pageSize: "20",
-      q: search,
-    });
-    adminGet<NetworkDetailPage>(
-      "/api/admin/team-network/details?" + params,
-      controller.signal,
-    )
-      .then((result) => {
-        if (!controller.signal.aborted) {
-          setData(result);
-          if (page > Math.max(1, result.totalPages))
-            setPage(Math.max(1, result.totalPages));
-          setSelected((previous) =>
-            previous
-              ? (result.items.find((item) => item.id === previous.id) ??
-                previous)
-              : null,
-          );
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setError("团队网络暂时不可用，请检查登录或重试");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [demo, period, page, search, retry, refreshKey]);
+  const rootParams = new URLSearchParams({
+    period,
+    page: String(page),
+    pageSize: "20",
+    q: search,
+  });
+  const { data, error, loading, setRetry } = useFinancialPage(
+    demo ? null : "/api/admin/team-network/details?" + rootParams,
+    refreshKey,
+    "团队网络暂时不可用，请检查登录或重试",
+    setPage,
+  );
   const nodes = demo
     ? demoNetworkNodes(period).filter(
         (x) =>
@@ -227,6 +166,25 @@ export function AdminNetwork({
           (x.referralCode ?? "").includes(search),
       )
     : (data?.items ?? []);
+  const parent = nodes.find((x) => x.id === open && x.teamSize);
+  const childQuery = useFinancialPage(
+    demo || !parent
+      ? null
+      : `/api/admin/team-network/details?period=${period}&parentId=${parent.id}&page=${childPage}&pageSize=20`,
+    refreshKey,
+    "二级团队暂时不可用",
+    setChildPage,
+  );
+  const children: SelectedNode[] = demo
+    ? (parent?.children ?? []).map((child) => ({
+        ...child,
+        teamGmv: child.ownGmv,
+        teamPlatformContribution: child.platformContribution,
+      }))
+    : (childQuery.data?.items ?? []);
+  const selected: SelectedNode | undefined =
+    nodes.find((x) => x.id === selectedId) ??
+    children.find((x) => x.id === selectedId);
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -312,7 +270,7 @@ export function AdminNetwork({
                       {node.displayName.slice(0, 2)}
                     </span>
                     <button
-                      onClick={() => setSelected(node)}
+                      onClick={() => setSelected(node.id)}
                       aria-label={t("查看 {name} 的代理详情").replace(
                         "{name}",
                         () => node.displayName,
@@ -339,9 +297,10 @@ export function AdminNetwork({
                           : t("展开 {name} 的直属团队"),
                       ).replace("{name}", () => node.displayName)}
                       disabled={!node.teamSize}
-                      onClick={() =>
-                        setOpen((x) => (x === node.id ? null : node.id))
-                      }
+                      onClick={() => {
+                        setChildPage(1);
+                        setOpen((x) => (x === node.id ? null : node.id));
+                      }}
                       className={control + " p-2"}
                     >
                       <ChevronDown
@@ -371,12 +330,13 @@ export function AdminNetwork({
                     </span>
                   </div>
                 </div>
-                {open === node.id && (
+                {parent?.id === node.id && (
                   <Children
-                    node={node}
-                    period={period}
+                    query={childQuery}
+                    items={children}
+                    page={childPage}
+                    setPage={setChildPage}
                     demo={demo}
-                    refreshKey={refreshKey}
                     onSelect={setSelected}
                   />
                 )}

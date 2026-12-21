@@ -90,11 +90,13 @@ async def process_order_commission(
 
 
 async def settle_locked_order(
-    session: AsyncSession, order: Order, *, posted_at: datetime | None = None
+    session: AsyncSession, order: Order, *, posted_at: datetime | None = None, locked_refunds=None
 ) -> dict:
     """Caller owns the order row lock and transaction, including verified payment."""
     order_id = str(order.id)
-    if order.refund_pending or await pending_refund(session, order):
+    if order.refund_pending or (
+        locked_refunds if locked_refunds is not None else await pending_refund(session, order)
+    ):
         raise APIError(409, "REFUND_REVIEW_REQUIRED")
     if order.settlement_status == SettlementStatus.SETTLED:
         return {"status": "already_settled", "orderId": order_id}

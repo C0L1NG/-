@@ -88,6 +88,10 @@ class AgentActivityPage(LedgerPage):
     items: list[AgentActivityItem]
 
 
+class CursorActivityPage(AgentActivityPage):
+    nextCursor: str | None
+
+
 class ParentBinding(Contract):
     status: str
     parentId: str
@@ -165,6 +169,10 @@ class NetworkDetailPage(NetworkPage):
     independentGmv: str | None = None
     independentPlatformContribution: str | None = None
     items: list[NetworkDetailNode]
+
+
+class NetworkSnapshotPage(NetworkDetailPage):
+    rankVersion: str
 
 
 class AgentDetail(Contract):

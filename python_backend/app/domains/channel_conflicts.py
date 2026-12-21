@@ -17,8 +17,9 @@ from ..models import (
 )
 from ..order_events import lock_order_events, pending_refund
 from ..security import verify_write_identity
+from .refund_cases import MULTIPLE
 
-CONFLICT_CODES = ("REFUND_ORDER_CONFLICT", "PAYMENT_ORDER_CONFLICT")
+CONFLICT_CODES = ("REFUND_ORDER_CONFLICT", "PAYMENT_ORDER_CONFLICT", MULTIPLE)
 
 
 async def channel_owner(session, event):
@@ -62,7 +63,11 @@ async def resolve_conflict(factory, identity, inbox_id, reference, reason):
             ):
                 raise APIError(409, "EVIDENCE_CONFLICT")
             return str(prior.owning_order_id)
-        if event.status != "failed" or event.last_error not in CONFLICT_CODES:
+        if (
+            event.status != "failed"
+            or event.last_error not in CONFLICT_CODES
+            or event.last_error == MULTIPLE
+        ):
             raise APIError(409, "NO_REFUND_CONFLICT")
         case = await session.scalar(
             select(ReconciliationCase)

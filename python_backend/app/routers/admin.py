@@ -37,6 +37,7 @@ from ..schemas import (
     AuditPage,
     NetworkDetailPage,
     NetworkPage,
+    NetworkSnapshotPage,
     TeamTree,
 )
 from ..security import current_admin_id
@@ -83,6 +84,21 @@ async def team_network(
         period_range(period),
         q,
         detailed=request.url.path.endswith("/details"),
+    )
+
+
+@router.get("/team-network/snapshot", response_model=NetworkSnapshotPage)
+async def network_snapshot(
+    period: Literal["all", "month"] = "all",
+    parentId: uuid.UUID | None = None,
+    page: int = Query(1, ge=1, le=10000),
+    pageSize: int = Query(20, ge=1, le=100),
+    q: str = Query("", max_length=80),
+    _admin: uuid.UUID = Depends(current_admin_id),
+    session: AsyncSession = Depends(get_session),
+):
+    return await network_page(
+        session, parentId, page, pageSize, period_range(period), q, detailed=True, snapshot=True
     )
 
 

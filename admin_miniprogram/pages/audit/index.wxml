@@ -15,6 +15,8 @@
     <view class="tabs"><button class="button" bindtap="apply">{{copy['查询']}}</button><button class="secondary" bindtap="clear">{{copy['清除筛选']}}</button>
     </view>
   </view>
+  <view wx:if="{{invalidRange}}" class="error">{{copy['开始日期不能晚于结束日期。']}}</view>
+  <view class="muted small spaced">{{copy['已应用']}} · {{filters.q || copy['全部订单']}} · {{appliedFrom || '…'}} — {{appliedTo || '…'}}</view>
   <view class="card" wx:for="{{items}}" wx:key="id">
     <view bindtap="toggle" data-id="{{item.id}}">
       <view class="order">
@@ -66,7 +68,7 @@
     </view>
   </view>
   <view wx:if="{{loading && !items.length}}" class="card skeleton">{{copy['正在加载审计流水…']}}</view>
-  <view wx:if="{{error}}" class="error" bindtap="retry">{{error}} {{copy['· 重试']}}</view>
+  <view wx:if="{{error && !invalidRange}}" class="error" bindtap="retry">{{error}} {{copy['· 重试']}}</view>
   <view wx:elif="{{!loading && updatedAt && !items.length}}" class="empty">{{copy['没有符合条件的订单']}}</view>
-  <button wx:if="{{page < totalPages}}" class="secondary spaced" loading="{{loading}}" bindtap="load">{{copy['加载更早订单']}}</button>
+  <button wx:if="{{!invalidRange && page < totalPages}}" class="secondary spaced" loading="{{loading}}" bindtap="load">{{copy['加载更早订单']}}</button>
 </view>

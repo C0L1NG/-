@@ -1,4 +1,9 @@
 "use client";
+import {
+  availableActions,
+  reviewKey,
+  type ReviewAction,
+} from "@/lib/review-actions";
 
 import { WithdrawalQueue } from "./withdrawal-queue";
 import { ChannelEvidenceForm } from "./channel-evidence-form";
@@ -55,6 +60,13 @@ export function AdminTreasury({
       .then((latest) => {
         if (check !== epoch.current || controller.signal.aborted) return;
         if (latest.withdrawalId !== openId) throw new Error();
+        if (!details || reviewKey(latest) !== reviewKey(details)) {
+          setAction(null);
+          setReference("");
+          setFailure("");
+          setReason("");
+          setDetailError("审核状态已更新，请重新核对并选择操作。");
+        } else if (copyFailed) setDetailError("");
         setDetails(latest);
         setCopyFailed(false);
       })
@@ -114,27 +126,11 @@ export function AdminTreasury({
     }
   }
   const [selected, setSelected] = useState<WithdrawalData | null>(null);
-  const [action, setAction] = useState<
-    "start" | "confirm" | "reject" | "takeover"
-  >("start");
+  const [action, setAction] = useState<ReviewAction | null>(null);
+  const actions = availableActions(details);
   const isInFlight =
     details?.status === "pending" || details?.status === "processing";
   const mismatch = details?.historyMismatch || details?.movementMismatch;
-  const actions: ("takeover" | "start" | "confirm" | "reject")[] = [];
-  if (details && !mismatch) {
-    if (details.canTakeOver) actions.push("takeover");
-    else if (details.canReview) {
-      if (
-        details.status === "pending" &&
-        !details.payoutBlocked &&
-        details.canStart !== false
-      )
-        actions.push("start");
-      if (details.status === "processing" && details.canRecordOutcome !== false)
-        actions.push("confirm");
-      if (details.canReject !== false) actions.push("reject");
-    }
-  }
   const [reference, setReference] = useState(""),
     [reason, setReason] = useState(""),
     [failure, setFailure] = useState("");
@@ -269,16 +265,11 @@ export function AdminTreasury({
       loadedAt.current = `${item.id}:${refreshKey}:${revision}`;
       setChecking(false);
       setDetails(latest);
+      const allowed = availableActions(latest);
       setAction(
-        latest.canTakeOver
-          ? "takeover"
-          : nextAction === "reject" ||
-              (latest.status === "pending" &&
-                (latest.payoutBlocked || latest.canStart === false))
-            ? "reject"
-            : latest.status === "processing"
-              ? "confirm"
-              : "start",
+        nextAction === "reject" && allowed.includes("reject")
+          ? "reject"
+          : (allowed[0] ?? null),
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "无法读取付款账户");
@@ -288,9 +279,16 @@ export function AdminTreasury({
   }
   async function review() {
     const item = selected;
-    if (!item || !details || !actions.some((value) => value === action) || busy)
+    if (
+      !item ||
+      !details ||
+      !action ||
+      checking ||
+      copyFailed ||
+      !actions.includes(action) ||
+      busy
+    )
       return;
-    if (!actions.includes(action)) return;
     setBusy(item.id);
     setDetailError("");
     try {
@@ -607,7 +605,14 @@ export function AdminTreasury({
                     <button
                       type="button"
                       key={value}
-                      onClick={() => setAction(value)}
+                      disabled={checking || !!busy || copyFailed}
+                      onClick={() => {
+                        setAction(value);
+                        setDetailError("");
+                        setFailure("");
+                        setReason("");
+                        setReference("");
+                      }}
                       className={
                         "rounded-full px-4 py-2 text-sm " +
                         (action === value
@@ -674,17 +679,23 @@ export function AdminTreasury({
                 <button
                   disabled={
                     Boolean(busy) ||
+                    !action ||
+                    checking ||
+                    copyFailed ||
+                    !actions.includes(action) ||
                     (action === "start" && details.payoutBlocked)
                   }
                   className="w-full rounded-full bg-[var(--action-bg)] px-5 py-3 font-bold text-[var(--action-text)] disabled:opacity-40"
                 >
-                  {busy
-                    ? t("正在保存…")
-                    : action === "start"
-                      ? t("领取并进入付款处理")
-                      : action === "takeover"
-                        ? t("确认交接")
-                        : t("保存已核对结果")}
+                  {!action
+                    ? t("请选择操作")
+                    : busy
+                      ? t("正在保存…")
+                      : action === "start"
+                        ? t("领取并进入付款处理")
+                        : action === "takeover"
+                          ? t("确认交接")
+                          : t("保存已核对结果")}
                 </button>
               </form>
             )}

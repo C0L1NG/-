@@ -33,6 +33,7 @@ from ..schemas import (
     AgentActivitySummary,
     AgentOverview,
     AgentProgress,
+    CursorActivityPage,
     LedgerPage,
     MiniProgramCode,
     ParentBinding,
@@ -273,6 +274,26 @@ async def activity(
     agent_id: uuid.UUID = Depends(current_agent_id),
     session: AsyncSession = Depends(get_session),
 ):
+    return await _activity_window(session, agent_id, page, pageSize, from_date, to, roleType, None)
+
+
+@router.get("/activity/cursor", response_model=CursorActivityPage)
+async def cursor_activity(
+    cursor: str = Query("start", min_length=1, max_length=200),
+    page: int = Query(1, ge=1, le=10_000),
+    pageSize: int = Query(20, ge=1, le=100),
+    from_date: date | None = Query(None, alias="from"),
+    to: date | None = Query(None),
+    roleType: str | None = Query(None, pattern="^(PROMOTER|PARENT)$"),
+    agent_id: uuid.UUID = Depends(current_agent_id),
+    session: AsyncSession = Depends(get_session),
+):
+    return await _activity_window(
+        session, agent_id, page, pageSize, from_date, to, roleType, cursor
+    )
+
+
+async def _activity_window(session, agent_id, page, pageSize, from_date, to, roleType, cursor):
     if from_date and to and from_date >= to:
         raise APIError(400, "INVALID_DATE_RANGE")
     # Open bounds retain the existing ledger query semantics.
@@ -286,7 +307,9 @@ async def activity(
         if to
         else datetime.max.replace(tzinfo=timezone.utc)
     )
-    return await activity_page(session, agent_id, page, pageSize, (start, end), roleType)
+    return await activity_page(
+        session, agent_id, page, pageSize, (start, end), roleType, cursor=cursor
+    )
 
 
 @router.get("/ledger", response_model=LedgerPage)

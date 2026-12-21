@@ -8,6 +8,7 @@ localizedPage(
       page: 0,
       totalPages: 1,
       loading: false,
+      invalidRange: false,
       error: "",
       open: "",
       search: "",
@@ -41,15 +42,15 @@ localizedPage(
       this.setData({ search: event.detail.value });
     },
     selectFrom(event) {
-      this.setData({ from: event.detail.value });
+      this.setData({ from: event.detail.value, invalidRange: false });
     },
     selectTo(event) {
-      this.setData({ to: event.detail.value });
+      this.setData({ to: event.detail.value, invalidRange: false });
     },
     apply() {
       const { search, from, to } = this.data;
       if (from && to && from > to) {
-        this.setData({ error: "开始日期不能晚于结束日期。" });
+        this.setData({ invalidRange: true, error: "" });
         return;
       }
       const end = to ? new Date(to + "T00:00:00Z") : null;
@@ -77,6 +78,7 @@ localizedPage(
       return this.reset();
     },
     reset() {
+      this.setData({ invalidRange: false });
       this._version = (this._version || 0) + 1;
       this.setData({
         items: [],
@@ -89,6 +91,7 @@ localizedPage(
       return this.load();
     },
     async load(refresh = false) {
+      if (this.data.invalidRange) return;
       refresh = refresh === true;
       if (
         !refresh &&
@@ -138,6 +141,7 @@ localizedPage(
       }
     },
     retry() {
+      if (!this.data.error || this.data.invalidRange) return;
       return this.load(true);
     },
     onReachBottom() {

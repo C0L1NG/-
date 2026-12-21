@@ -32,7 +32,20 @@ function referralFrom(options = {}) {
 App({
   globalData: { pendingReferral: "", authenticated: false },
   onLaunch(options) {
-    this.authenticate(referralFrom(options) || savedReferral());
+    const referral = referralFrom(options) || savedReferral();
+    let manual = true;
+    try {
+      manual = wx.getStorageSync("folio_manual_logout") === true;
+    } catch {
+      /* Require manual login when storage is inaccessible. */
+    }
+    if (manual) {
+      this.globalData.loggedOut = true;
+      this.globalData.pendingReferral = referral;
+      rememberReferral(referral);
+      return;
+    }
+    this.authenticate(referral);
   },
   onShow(options) {
     const referral = referralFrom(options);
@@ -51,7 +64,7 @@ App({
       this.authenticate(referral);
   },
   authenticate(referral = this.globalData.pendingReferral) {
-    this.globalData.loggedOut = false;
+    const wasLoggedOut = this.globalData.loggedOut;
     this.globalData.pendingReferral = referral;
     rememberReferral(referral);
     // Login and initial referral binding commit in one server transaction.
@@ -69,7 +82,11 @@ App({
         if (!valid()) throw new Error("会话已退出，请重新登录");
         if (referral) this.lastBoundReferral = referral;
         if (this.ready === attempt) {
+          this.globalData.loggedOut = false;
           this.globalData.authenticated = true;
+          this.globalData.sessionVersion =
+            (this.globalData.sessionVersion || 0) + 1;
+          if (wasLoggedOut) wx.removeStorageSync("folio_manual_logout");
           this.clearReferral();
         }
 

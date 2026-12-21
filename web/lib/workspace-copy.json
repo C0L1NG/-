@@ -1,4 +1,12 @@
 {
+  "审核状态已更新，请重新核对并选择操作。": "Review updated. Check the details and choose an action again.",
+  "请选择操作": "Choose an action",
+  "核实后选择唯一有效退款": "Select the single verified refund",
+  "全部为误报，按支付记录结算": "All false reports. Settle the payment.",
+  "已核对全部退款，未选中的通知均为误报。": "I verified all refunds. All unselected notices are false reports.",
+  "确认并重新处理订单": "Confirm and reprocess order",
+  "同单多笔退款 · 核对渠道记录": "Multiple refunds · Check provider records",
+  "如有多笔真实退款，请保留冻结并联系渠道处理。": "If multiple refunds are genuine, keep the hold in place and contact the provider.",
   "绑定前独立业绩": "Pre-affiliation performance",
   "按订单创建时归属统计，独立业绩不计入现有导师团队。": "Attribution is fixed at order creation. Earlier independent sales are excluded from the current mentor’s team.",
   "平台贡献": "Platform contribution",

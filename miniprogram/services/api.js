@@ -14,7 +14,15 @@ const messages = {
 };
 let loginFlight = null;
 let epoch = 0;
-let stopped = false;
+const logoutKey = "folio_manual_logout";
+function manualLogout() {
+  try {
+    return wx.getStorageSync(logoutKey) === true;
+  } catch {
+    return true;
+  }
+}
+let stopped = manualLogout();
 const cancelled = () =>
   Object.assign(new Error("会话已退出，请重新登录"), {
     code: "SESSION_CANCELLED",
@@ -84,6 +92,7 @@ function login(referralCode, renew = false) {
           .then((result) => {
             if (!current(attemptEpoch)) throw cancelled();
             wx.setStorageSync("agent_access_token", result.accessToken);
+            if (!renew) wx.removeStorageSync(logoutKey);
             if (result.agent?.id)
               wx.setStorageSync("agent_user_id", result.agent.id);
             resolve(result);
@@ -167,6 +176,11 @@ module.exports = {
   isCurrent: current,
   logout: () => {
     const token = wx.getStorageSync("agent_access_token") || "";
+    try {
+      wx.setStorageSync(logoutKey, true);
+    } catch {
+      /* Always clear the live session. */
+    }
     clearSession();
     return send("/api/agent/logout", { method: "POST", token });
   },

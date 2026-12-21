@@ -362,3 +362,26 @@ test("scan after explicit logout is retained until manual login or decline", asy
   await app.ready;
   assert.deepEqual(calls, ["ROOT", ""]);
 });
+
+test("explicit logout survives a cold restart with a pending invitation", async () => {
+  const storage = { folio_manual_logout: true },
+    calls = [];
+  const api = {
+    login: async (ref) => {
+      calls.push(ref);
+      return {};
+    },
+  };
+  const first = appWith(api, storage);
+  first.onLaunch({});
+  first.onShow({ query: { ref: "NEW" } });
+  const cold = appWith(api, storage);
+  cold.onLaunch({});
+  cold.onShow({});
+  await tick();
+  assert.deepEqual(calls, []);
+  assert.equal(cold.globalData.pendingReferral, "NEW");
+  await cold.authenticate();
+  assert.deepEqual(calls, ["NEW"]);
+  assert.equal(storage.folio_manual_logout, undefined);
+});

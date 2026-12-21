@@ -115,3 +115,34 @@ test("refresh failure retains the loaded audit pages and expanded order", async 
   assert.equal(page.data.error, "Offline");
   assert.match(calls[0][1], /sort=activity&page=2&/);
 });
+
+test("invalid range cannot retry old conditions or lose its error on refresh", async () => {
+  let page,
+    requests = 0;
+  vm.runInNewContext(
+    fs.readFileSync("admin_miniprogram/pages/audit/index.js", "utf8"),
+    {
+      require: () => ({
+        localizedPage: (obj) => (page = obj),
+        fetchPages: async () => {
+          requests++;
+          return null;
+        },
+      }),
+    },
+  );
+  page.setData = (values) => Object.assign(page.data, values);
+  Object.assign(page.data, {
+    from: "2026-03-21",
+    to: "2026-03-01",
+    error: "offline",
+  });
+  page.apply();
+  await page.retry();
+  await page.load(true);
+  assert.equal(requests, 0);
+  assert.equal(page.data.invalidRange, true);
+  await page.clear();
+  assert.equal(requests, 1);
+  assert.equal(page.data.invalidRange, false);
+});

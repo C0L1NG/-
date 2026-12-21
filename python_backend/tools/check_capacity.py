@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.orm import Session
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +34,7 @@ def observe(engine):
     # transaction setup, so it is an upper bound on pool queueing time.
     acquisition, queries, locks = [], [], []
     platform_locks = []
+    tail = []
 
     def begin(session, transaction):
         if not transaction.nested and transaction.parent is None:
@@ -54,10 +55,18 @@ def observe(engine):
             locks.append(duration)
             if "platform_wallets" in statement:
                 platform_locks.append(duration)
+                conn.info.setdefault("platform_return", time.perf_counter())
+
+    def committing(conn):
+        returned = conn.info.pop("platform_return", None)
+        if returned is not None:
+            tail.append((time.perf_counter() - returned) * 1000)
 
     hooks = [
         (Session, "after_transaction_create", begin),
         (Session, "after_begin", connected),
+        (engine, "commit", committing),
+        (engine, "rollback", committing),
         (engine, "before_cursor_execute", before),
         (engine, "after_cursor_execute", after),
     ]
@@ -73,6 +82,7 @@ def observe(engine):
             "lockingStatementP95Ms": p95(locks),
             "platformLockStatementP95Ms": p95(platform_locks),
             "statementCount": len(queries),
+            "platformReturnToCommitP95Ms": p95(tail),
         }
 
     return finish
@@ -154,6 +164,27 @@ async def run(count, concurrency, output, teams=1, hot=False, refund_every=0, me
                         raise RuntimeError(f"Unexpected refund result: {result}")
                     refunds.append((time.perf_counter() - started) * 1000)
 
+        # Sample waiters via a separate autocommit connection, without attributing
+        # execution time of a locking statement to lock waits.
+        samples = []
+        stop = asyncio.Event()
+
+        async def sample():
+            async with factory.kw["bind"].connect() as connection:
+                connection = await connection.execution_options(isolation_level="AUTOCOMMIT")
+                while not stop.is_set():
+                    samples.append(
+                        await connection.scalar(
+                            text("""
+                    SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()
+                    AND wait_event_type='Lock' AND query LIKE '%platform_wallets%'
+                    AND pid<>pg_backend_pid()
+                    """)
+                        )
+                    )
+                    await asyncio.sleep(0.02)
+
+        sampler = asyncio.create_task(sample())
         finish = observe(factory.kw["bind"].sync_engine)
         start = time.perf_counter()
         try:
@@ -163,6 +194,11 @@ async def run(count, concurrency, output, teams=1, hot=False, refund_every=0, me
         finally:
             elapsed = time.perf_counter() - start
             metrics = finish()
+            stop.set()
+            await sampler
+            metrics.update(
+                platformWaiterPeak=max(samples, default=0), platformWaiterSamples=len(samples)
+            )
         start = time.perf_counter()
         issues = await reconcile(factory)
         audit_ms = (time.perf_counter() - start) * 1000

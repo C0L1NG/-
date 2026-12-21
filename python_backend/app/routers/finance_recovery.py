@@ -6,9 +6,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
 from ..db import get_session
+from ..domains import refund_cases
 from ..domains.channel_conflicts import CONFLICT_CODES, channel_owner, resolve_conflict
 from ..errors import APIError
 from ..models import (
+    Order,
     PaymentInbox,
     PayoutAccount,
     ReconciliationCase,
@@ -16,8 +18,10 @@ from ..models import (
     User,
     Withdrawal,
 )
+from ..order_events import pending_refunds
 from ..payments import (
     process_payment_inbox,
+    replay_receipt,
 )
 from ..payout_accounts import pending_accounts_filter
 from ..presentation import iso_utc
@@ -116,14 +120,21 @@ async def retry_payment_event(
 @router.get("/api/admin/payment-events/{event_id}/resolution")
 async def channel_review(
     event_id: uuid.UUID, _admin: uuid.UUID = Depends(current_admin_id), session=Depends(get_session)
-) -> dict[str, str | bool | None]:
+):
     event = await session.get(PaymentInbox, event_id)
     if not event:
         raise APIError(404, "PAYMENT_INBOX_NOT_FOUND")
     resolution = await session.get(RefundResolution, event_id)
     if not resolution and event.last_error not in CONFLICT_CODES:
         raise APIError(404, "NO_REFUND_CONFLICT")
-    owner = resolution.owning_order_id if resolution else await channel_owner(session, event)
+    extra = {}
+    if event.last_error == refund_cases.MULTIPLE:
+        owner = uuid.UUID(event.payload["orderId"])
+        extra = refund_cases.evidence(
+            await pending_refunds(session, await session.get(Order, owner))
+        )
+    else:
+        owner = resolution.owning_order_id if resolution else await channel_owner(session, event)
     if not owner:
         raise APIError(409, "REFUND_REVIEW_REQUIRED")
     case = await session.scalar(
@@ -138,6 +149,7 @@ async def channel_review(
         else await session.scalar(select(func.clock_timestamp()))
     )
     return {
+        **extra,
         "caseId": case.id if case else None,
         "canResolve": bool(
             case and case.status == "acknowledged" and case.acknowledged_by == _admin
@@ -162,6 +174,8 @@ class ResolutionBody(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     channelReference: str = Field(min_length=8, max_length=128)
     reason: str = Field(min_length=1, max_length=256)
+    validRefund: str | None = Field(default=None, pattern=r"^(none|[a-f0-9-]{36})$")
+    expectedVersion: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
 @router.post("/api/admin/payment-events/{event_id}/resolve")
@@ -171,6 +185,11 @@ async def resolve_channel_conflict(
     request: Request,
     admin: Identity = Depends(current_admin_identity),
 ) -> dict[str, str]:
+    if body.validRefund is not None or body.expectedVersion is not None:
+        owner = await refund_cases.decide(
+            request.app.state.session_factory, admin, event_id, body, replay_receipt
+        )
+        return {"owningOrderId": owner}
     owner = await resolve_conflict(
         request.app.state.session_factory, admin, event_id, body.channelReference, body.reason
     )

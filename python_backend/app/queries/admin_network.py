@@ -1,6 +1,6 @@
 """Paginated nodes with server-side whole-team totals; children load on demand."""
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, null, or_, select
 
 from ..commission import money
 from ..models import (
@@ -11,7 +11,9 @@ from ..models import (
 from .performance import promoter_performance
 
 
-async def network_page(session, parent_id, page, page_size, window, query, *, detailed=False):
+async def network_page(
+    session, parent_id, page, page_size, window, query, *, detailed=False, snapshot=False
+):
     filters = [
         User.role == UserRole.AGENT,
         User.parent_id == parent_id if parent_id else User.parent_id.is_(None),
@@ -25,24 +27,40 @@ async def network_page(session, parent_id, page, page_size, window, query, *, de
             )
         )
     performance, platform_performance, mentor_performance = promoter_performance(window)
-    team_gmv, team_platform, _ = promoter_performance(window, by_team=True)
     base = (
-        select(User, Wallet.balance, Wallet.total_earned, team_gmv.c.amount, team_platform.c.amount)
+        select(User, Wallet.balance, Wallet.total_earned)
         .outerjoin(Wallet, Wallet.user_id == User.id)
-        .outerjoin(team_gmv, team_gmv.c.owner == User.id)
-        .outerjoin(team_platform, team_platform.c.owner == User.id)
         .where(*filters)
     )
+    if parent_id:
+        # Strict two-level network. Children have no descendants to aggregate.
+        base = base.add_columns(null(), null())
+    else:
+        team_gmv, team_platform, _ = promoter_performance(window, by_team=True)
+        base = (
+            base.add_columns(team_gmv.c.amount, team_platform.c.amount)
+            .outerjoin(team_gmv, team_gmv.c.owner == User.id)
+            .outerjoin(team_platform, team_platform.c.owner == User.id)
+        )
     total = await session.scalar(select(func.count()).select_from(User).where(*filters)) or 0
     order = (
         [func.coalesce(team_platform.c.amount, 0).desc(), User.id]
         if not parent_id
         else [User.created_at, User.id]
     )
+    if snapshot:
+        # Ordered membership fingerprint, computed in the page SELECT to avoid a race.
+        ranking = func.string_agg(cast(User.id, String), ",").over(
+            order_by=order, rows=(None, None)
+        )
+        base = base.add_columns(func.md5(ranking))
     rows = (
         await session.execute(base.order_by(*order).offset((page - 1) * page_size).limit(page_size))
     ).all()
     historical = {}
+    if snapshot:
+        historical["rankVersion"] = rows[0][-1] if rows else "empty"
+        rows = [r[:-1] for r in rows]
     if detailed and not parent_id and not query:
         # Later binding removes former roots from the tree. Keep their old
         # unparented orders (including subsequent reversals) in a separate bucket.
@@ -58,6 +76,7 @@ async def network_page(session, parent_id, page, page_size, window, query, *, de
             await session.execute(select(independent(team_gmv), independent(team_platform)))
         ).one()
         historical = {
+            **historical,
             "independentGmv": money(previous_gmv),
             "independentPlatformContribution": money(previous_platform),
         }
@@ -91,14 +110,18 @@ async def network_page(session, parent_id, page, page_size, window, query, *, de
             )
         ).all()
     )
-    sizes = dict(
-        (
-            await session.execute(
-                select(User.parent_id, func.count())
-                .where(User.parent_id.in_(ids))
-                .group_by(User.parent_id)
-            )
-        ).all()
+    sizes = (
+        {}
+        if parent_id
+        else dict(
+            (
+                await session.execute(
+                    select(User.parent_id, func.count())
+                    .where(User.parent_id.in_(ids))
+                    .group_by(User.parent_id)
+                )
+            ).all()
+        )
     )
     return {
         "page": page,

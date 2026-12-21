@@ -10,11 +10,13 @@ const field =
 export function ChannelEvidenceForm({
   path,
   channel,
+  decision,
   disabled = false,
   done,
 }: {
   path: string;
   channel?: "payment" | "refund";
+  decision?: ReviewRecord;
   disabled?: boolean;
   done: () => void;
 }) {
@@ -32,6 +34,12 @@ export function ChannelEvidenceForm({
         setFailed(false);
         try {
           await apiPost(path, {
+            ...(decision?.version
+              ? {
+                  expectedVersion: decision.version,
+                  validRefund: data.get("refund"),
+                }
+              : {}),
             channelReference: String(data.get("reference")).trim(),
             reason: String(data.get("reason")).trim(),
           });
@@ -43,6 +51,22 @@ export function ChannelEvidenceForm({
         }
       }}
     >
+      {decision?.version && (
+        <label className="block">
+          {t("核实后选择唯一有效退款")}
+          <select className={field} name="refund" required defaultValue="">
+            <option disabled value="">
+              {t("请选择操作")}
+            </option>
+            {decision.refunds?.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.reference} · ¥{r.amount}
+              </option>
+            ))}
+            <option value="none">{t("全部为误报，按支付记录结算")}</option>
+          </select>
+        </label>
+      )}
       <label className="block">
         {t("渠道核查凭据")}
         <input
@@ -59,11 +83,13 @@ export function ChannelEvidenceForm({
       </label>
       <label className="flex items-start gap-2">
         <input className="mt-1" type="checkbox" required />
-        {channel === "payment"
-          ? t("已向渠道确认付款属于另一订单，此通知为误报。")
-          : channel
-            ? t("已向渠道确认退款属于另一订单，此通知为误报。")
-            : t("仅保存渠道凭据，维持当前冻结与审核状态。")}
+        {decision?.version
+          ? t("已核对全部退款，未选中的通知均为误报。")
+          : channel === "payment"
+            ? t("已向渠道确认付款属于另一订单，此通知为误报。")
+            : channel
+              ? t("已向渠道确认退款属于另一订单，此通知为误报。")
+              : t("仅保存渠道凭据，维持当前冻结与审核状态。")}
       </label>
       {failed && <p role="alert">{t("凭据未确认，请刷新后核对。")}</p>}
       <button
@@ -72,9 +98,11 @@ export function ChannelEvidenceForm({
       >
         {busy
           ? t("正在提交…")
-          : channel
-            ? t("确认误报并归档")
-            : t("保存渠道凭据")}
+          : decision?.version
+            ? t("确认并重新处理订单")
+            : channel
+              ? t("确认误报并归档")
+              : t("保存渠道凭据")}
       </button>
     </form>
   );
@@ -88,17 +116,21 @@ type ReviewRecord = Partial<ChannelEvidence> & {
   elapsedMinutes: string;
   owningOrderId: string;
   transactionId: string;
+  version?: string;
+  refunds?: { id: string; reference: string; amount: string }[];
 };
 export function ChannelReview({
   path,
   conflict,
   payment,
+  multiple,
   refreshKey,
   done,
 }: {
   path: string;
   conflict: boolean;
   payment: boolean;
+  multiple?: boolean;
   refreshKey: number;
   done: () => void;
 }) {
@@ -144,11 +176,13 @@ export function ChannelReview({
     <div className="w-full space-y-3 break-all text-sm">
       {(!record || error) && (
         <button className="underline" disabled={busy} onClick={reload}>
-          {conflict
-            ? payment
-              ? t("支付归属冲突 · 核对渠道记录")
-              : t("退款归属冲突 · 核对渠道记录")
-            : t("查询误报处置记录")}
+          {multiple
+            ? t("同单多笔退款 · 核对渠道记录")
+            : conflict
+              ? payment
+                ? t("支付归属冲突 · 核对渠道记录")
+                : t("退款归属冲突 · 核对渠道记录")
+              : t("查询误报处置记录")}
         </button>
       )}
       {record && (
@@ -164,6 +198,18 @@ export function ChannelReview({
             {t("持续时间（分钟）")} · {record.elapsedMinutes} · {t("负责核对")}{" "}
             · {record.handler || t("尚未领取")}
           </p>
+          {record.refunds && (
+            <div className="space-y-1">
+              {record.refunds.map((row) => (
+                <p key={row.id}>
+                  {row.reference} · ¥{row.amount}
+                </p>
+              ))}
+              <p className="text-[var(--console-muted)]">
+                {t("如有多笔真实退款，请保留冻结并联系渠道处理。")}
+              </p>
+            </div>
+          )}
           {record.actorId ? (
             <p>
               {record.actorId} · {record.createdAt} · {record.channelReference}{" "}
@@ -173,7 +219,9 @@ export function ChannelReview({
             conflict &&
             (record.canResolve ? (
               <ChannelEvidenceForm
-                disabled={busy || error}
+                key={record.version}
+                decision={multiple ? record : undefined}
+                disabled={busy || error || !!(multiple && !record.version)}
                 channel={payment ? "payment" : "refund"}
                 path={path + "/resolve"}
                 done={done}

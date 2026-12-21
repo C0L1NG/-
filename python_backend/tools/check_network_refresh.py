@@ -67,6 +67,8 @@ async def main():
             calls = []
             node = data["nodes"][0]
 
+            changed = False
+
             async def route(route):
                 url = urlsplit(route.request.url)
                 q = parse_qs(url.query)
@@ -82,6 +84,10 @@ async def main():
                             "id": f"child-{p}",
                             "displayName": f"CHILD-PAGE-{p}",
                             "teamSize": 0,
+                            "walletAvailable": True,
+                            "balance": "222.00" if changed else "111.00",
+                            "ownGmv": "222.00" if changed else "111.00",
+                            "teamGmv": "222.00" if changed else "111.00",
                         }
                         if child
                         else node
@@ -130,19 +136,23 @@ async def main():
                 await expect(page.get_by_text("CHILD-PAGE-1", exact=True)).to_be_visible()
                 await page.get_by_role("button", name="下一页", exact=True).click()
                 await expect(page.get_by_text("CHILD-PAGE-2", exact=True)).to_be_visible()
+                await page.get_by_text("CHILD-PAGE-2", exact=True).click()
+                sheet = page.get_by_role("dialog")
+                await expect(sheet).to_contain_text("¥111.00")
+                changed = True
                 await page.wait_for_timeout(1100)
                 await page.evaluate("window.dispatchEvent(new Event('focus'))")
                 await page.wait_for_timeout(350)
                 await expect(page.get_by_text("CHILD-PAGE-2", exact=True)).to_be_visible()
+                await expect(sheet).to_contain_text("¥222.00")
+                await expect(sheet).not_to_contain_text("¥111.00")
                 proof = {
                     "realBrowser": "Chrome headless, built React; controlled API",
                     "networkDetailPreservedByBackgroundRefresh": True,
                     "childPage2PreservedByBackgroundRefresh": True,
                     "networkRequests": calls,
                 }
-                (ROOT / "docs/reviews/evidence/review6-network-refresh-fixed.json").write_text(
-                    json.dumps(proof, indent=2) + "\n"
-                )
+
                 print(json.dumps(proof))
                 await browser.close()
         finally:

@@ -58,7 +58,9 @@ export function AgentLedger() {
   const [totalPages, setTotalPages] = useState(
     demo ? demoPage(demoData.ledger, "all", 1, {}).totalPages : 1,
   );
-  const [total, setTotal] = useState(demo ? demoData.ledger.length : 0);
+  const [total, setTotal] = useState<number | null>(
+    demo ? demoData.ledger.length : null,
+  );
   const [loading, setLoading] = useState(!demo);
   const [selected, setSelected] = useState<LedgerItem | null>(null);
 
@@ -120,6 +122,7 @@ export function AgentLedger() {
             ? (result.items.find((item) => item.id === old.id) ?? null)
             : null,
         );
+        setPage((p) => Math.min(p, Math.max(1, result.totalPages)));
         setTotalPages(result.totalPages);
         setTotal(result.total);
       })
@@ -137,13 +140,20 @@ export function AgentLedger() {
     setSelected(null);
   }, [demoData]);
 
-  function changeFilter(value: Filter) {
-    if (value === filter) return;
-    setFilter(value);
+  function resetQuery() {
     setPage(1);
     setItems([]);
     setSelected(null);
     setNet(null);
+    setAt(null);
+    setTotal(null);
+    setTotalPages(0);
+    setError("");
+  }
+  function changeFilter(value: Filter) {
+    if (value === filter) return;
+    setFilter(value);
+    resetQuery();
   }
   const filters: { value: Filter; label: string }[] = [
     { value: "all", label: "全部" },
@@ -171,10 +181,7 @@ export function AgentLedger() {
           demo={demo}
           onChange={(value) => {
             setBounds(value);
-            setPage(1);
-            setItems([]);
-            setNet(null);
-            setSelected(null);
+            resetQuery();
           }}
         />
       </div>
@@ -212,7 +219,7 @@ export function AgentLedger() {
       </div>
       <div className="mb-5 mt-5 flex items-center justify-between">
         <span className="text-[11px] text-[var(--agent-muted)]">
-          {total} {t("笔分润记录")}
+          {total ?? "—"} {t("笔分润记录")}
         </span>
         <span className="flex items-center gap-1.5 text-[10px] text-[var(--agent-muted)]">
           <CalendarDays size={13} />
@@ -272,7 +279,7 @@ export function AgentLedger() {
           </p>
         )}
       </div>
-      {page < totalPages && (
+      {!error && page < totalPages && (
         <button
           type="button"
           disabled={loading || Boolean(error)}

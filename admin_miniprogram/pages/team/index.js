@@ -2,10 +2,11 @@ const { localizedPage } = require("../../services/locale");
 const { fetchPages, updatedAt } = require("../../services/loaded-pages");
 
 const rootPage = (page) =>
-  `/api/admin/team-network/details?period=month&page=${page}&pageSize=20`;
+  `/api/admin/team-network/snapshot?period=month&page=${page}&pageSize=20`;
 const childrenState = {
   open: "",
   children: [],
+  childRankVersion: null,
   childPage: 0,
   childTotalPages: 1,
   childLoading: false,
@@ -37,6 +38,7 @@ localizedPage(
       this.onUnload();
       this.setData({
         ...childrenState,
+        rankVersion: null,
         independentGmv: null,
         independentPlatformContribution: null,
         items: [],
@@ -68,6 +70,7 @@ localizedPage(
           refresh ? Math.max(1, this.data.page) : first,
           current,
           refresh ? [] : this.data.items,
+          refresh ? null : this.data.rankVersion,
         );
         if (!result || !current()) return;
         this._token = wx.getStorageSync("admin_access_token");
@@ -126,10 +129,12 @@ localizedPage(
           refresh ? Math.max(1, this.data.childPage) : first,
           current,
           refresh ? [] : this.data.children,
+          refresh ? null : this.data.childRankVersion,
         );
         if (!result || !current()) return;
         this._token = wx.getStorageSync("admin_access_token");
         this.setData({
+          childRankVersion: result.rankVersion,
           children: result.items,
           childPage: result.page,
           childTotalPages: result.totalPages,

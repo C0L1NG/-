@@ -57,6 +57,15 @@ export type AgentActivityPage = {
   items: AgentActivityItem[];
 };
 
+export type CursorActivityPage = {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  items: AgentActivityItem[];
+  nextCursor: string | null;
+};
+
 export type AgentActivitySummary = {
   netEarnings: string;
   ownEarnings: string;
@@ -284,6 +293,17 @@ export type NetworkDetailPage = {
   items: NetworkDetailNode[];
   independentGmv?: string | null;
   independentPlatformContribution?: string | null;
+};
+
+export type NetworkSnapshotPage = {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  items: NetworkDetailNode[];
+  independentGmv?: string | null;
+  independentPlatformContribution?: string | null;
+  rankVersion: string;
 };
 
 export type WalletState = {

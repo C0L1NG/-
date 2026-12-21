@@ -5,6 +5,7 @@ from sqlalchemy.orm import aliased
 
 from .commission import calculate_order_commission
 from .domains.channel_conflicts import CONFLICT_CODES
+from .domains.refund_audit import audit_refunds
 from .domains.withdrawal.reconciliation import _check_withdrawal_states
 from .models import (
     CommissionLog,
@@ -34,6 +35,7 @@ async def reconcile(session_factory, *, with_observed_at=False):
             observed_at = await session.scalar(text("SELECT clock_timestamp()"))
             for check in (
                 _check_channel_conflicts,
+                audit_refunds,
                 _check_account_totals,
                 _check_movement_integrity,
                 _check_withdrawal_states,
