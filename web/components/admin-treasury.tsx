@@ -35,7 +35,7 @@ export function AdminTreasury({
   refreshKey?: number;
   onComplete?: () => void;
 }) {
-  const { t } = useWorkspaceLanguage();
+  const { t, locale } = useWorkspaceLanguage();
   const [details, setDetails] = useState<PayoutReviewDetails | null>(null);
   const [detailError, setDetailError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -292,7 +292,13 @@ export function AdminTreasury({
     setBusy(item.id);
     setDetailError("");
     try {
-      if (action === "takeover") {
+      if (action === "approve") {
+        await apiPost(`/api/admin/withdrawals/${item.id}/approve`, {
+          expectedVersion: details.version,
+        });
+        setDetails(null);
+        setSelected(null);
+      } else if (action === "takeover") {
         await apiPost(`/api/admin/withdrawals/${item.id}/takeover`, {
           expectedVersion: details.version,
           channelCheck: reference,
@@ -300,19 +306,24 @@ export function AdminTreasury({
         });
         await viewDetails(item);
       } else {
-        await apiPost(`/api/admin/withdrawals/${item.id}/review`, {
-          action,
-          expectedVersion: details.version,
-          ...(action === "confirm" ? { transferReference: reference } : {}),
-          ...(action === "reject"
-            ? {
-                rejectionReason: reason,
-                ...(details.status === "processing"
-                  ? { failureReference: failure }
-                  : {}),
-              }
-            : {}),
-        });
+        await apiPost(
+          `/api/admin/withdrawals/${item.id}/review`,
+          {
+            action,
+            expectedVersion: details.version,
+            ...(action === "confirm" ? { transferReference: reference } : {}),
+            ...(action === "reject"
+              ? {
+                  rejectionReason: reason,
+                  ...(details.status === "processing"
+                    ? { failureReference: failure }
+                    : {}),
+                }
+              : {}),
+          },
+          undefined,
+          action === "start" && !!details.automatic,
+        );
         setDetails(null);
         setSelected(null);
       }
@@ -339,6 +350,7 @@ export function AdminTreasury({
         {t("操作留痕 · 渠道付款需核对真实流水后确认")}
       </p>
       <SystemHealthPanel demo={demo} refreshKey={refreshKey} />
+      {!demo && <CommerceChecks />}
       <div className="my-5 flex flex-wrap gap-3">
         {(
           [
@@ -552,6 +564,7 @@ export function AdminTreasury({
             )}
             {isInFlight &&
               !mismatch &&
+              !details.automatic &&
               details.canReview &&
               details.status === "processing" &&
               !details.payoutBlocked &&
@@ -567,7 +580,7 @@ export function AdminTreasury({
             <p className="text-sm leading-6 text-[var(--console-muted)]">
               {t("提现单：")}
               {details.withdrawalId}
-              {isInFlight && !mismatch && (
+              {isInFlight && !details.automatic && !mismatch && (
                 <>
                   <br />
                   {details.payoutBlocked
@@ -582,11 +595,57 @@ export function AdminTreasury({
                 </>
               )}
             </p>
-            {isInFlight && !mismatch && !actions.length && (
-              <p className="text-sm text-[var(--console-muted)]">
-                {t("该提现由其他管理员处理，请联系当前处理人核查。")}
+            {isInFlight &&
+              details.reviewedOnce &&
+              details.status === "pending" && (
+                <p>
+                  {locale === "en"
+                    ? "Initial review complete. A different administrator must approve."
+                    : "初审通过，需另一位管理员复核。"}
+                </p>
+              )}
+            {isInFlight && details.automatic && (
+              <p className="text-sm text-[var(--positive)]">
+                {details.transferState
+                  ? locale === "en"
+                    ? "Automatic payout · Do not pay manually."
+                    : "自动出款中，请勿人工付款。"
+                  : locale === "en"
+                    ? "Final approval queues a real WeChat transfer."
+                    : "复核确认后将发起真实微信转账。"}
+                {details.transferState && (
+                  <strong className="block">
+                    {
+                      (
+                        {
+                          queued: locale === "en" ? "Queued" : "等待渠道受理",
+                          blocked:
+                            locale === "en"
+                              ? "Blocked by risk checks"
+                              : "已拦截，请核对风控状态",
+                          unknown:
+                            locale === "en"
+                              ? "Awaiting channel verification"
+                              : "渠道结果待核实",
+                          waiting:
+                            locale === "en"
+                              ? "Awaiting recipient confirmation"
+                              : "等待收款人确认",
+                        } as Record<string, string>
+                      )[details.transferState]
+                    }
+                  </strong>
+                )}
               </p>
             )}
+            {isInFlight &&
+              !details.automatic &&
+              !mismatch &&
+              !actions.length && (
+                <p className="text-sm text-[var(--console-muted)]">
+                  {t("该提现由其他管理员处理，请联系当前处理人核查。")}
+                </p>
+              )}
             {detailError && (
               <p role="alert" className="text-sm text-[var(--negative)]">
                 {t(detailError)}
@@ -620,13 +679,21 @@ export function AdminTreasury({
                           : "bg-[var(--console-raised)]")
                       }
                     >
-                      {value === "start"
-                        ? t("领取付款")
-                        : value === "confirm"
-                          ? t("确认成功")
-                          : value === "takeover"
-                            ? t("接手处理")
-                            : t("驳回 / 确认失败")}
+                      {value === "approve"
+                        ? locale === "en"
+                          ? "First approval"
+                          : "初审通过"
+                        : value === "start" && details.reviewedOnce
+                          ? locale === "en"
+                            ? "Final approval"
+                            : "复核通过"
+                          : value === "start"
+                            ? t("领取付款")
+                            : value === "confirm"
+                              ? t("确认成功")
+                              : value === "takeover"
+                                ? t("接手处理")
+                                : t("驳回 / 确认失败")}
                     </button>
                   ))}
                 </div>
@@ -691,11 +758,19 @@ export function AdminTreasury({
                     ? t("请选择操作")
                     : busy
                       ? t("正在保存…")
-                      : action === "start"
-                        ? t("领取并进入付款处理")
-                        : action === "takeover"
-                          ? t("确认交接")
-                          : t("保存已核对结果")}
+                      : action === "approve"
+                        ? locale === "en"
+                          ? "Confirm first approval"
+                          : "确认初审"
+                        : action === "start" && details.automatic
+                          ? locale === "en"
+                            ? "Approve and send funds"
+                            : "复核并发起转账"
+                          : action === "start"
+                            ? t("领取并进入付款处理")
+                            : action === "takeover"
+                              ? t("确认交接")
+                              : t("保存已核对结果")}
                 </button>
               </form>
             )}
@@ -719,5 +794,214 @@ export function AdminTreasury({
         </Sheet>
       )}
     </section>
+  );
+}
+
+type AuditRow = {
+  requestId: string | null;
+  actorId: string | null;
+  operation: string;
+  status: number;
+  code: string | null;
+  target: string | null;
+  createdAt: string;
+};
+type Statement = {
+  day: string;
+  channelCount: number;
+  localCount: number;
+  differenceCount: number;
+  items: { orderNo: string; reason: string; refund: boolean }[];
+};
+function CommerceChecks() {
+  const { locale } = useWorkspaceLanguage();
+  const en = locale === "en";
+  const [rows, setRows] = useState<AuditRow[]>([]),
+    [bill, setBill] = useState<Statement>(),
+    [error, setError] = useState(false),
+    [busy, setBusy] = useState(false),
+    [day, setDay] = useState(""),
+    [page, setPage] = useState(1),
+    [risk, setRisk] = useState(false),
+    [loaded, setLoaded] = useState(false),
+    [orderId, setOrderId] = useState(""),
+    [state, setState] = useState("");
+  async function check() {
+    if (
+      !window.confirm(
+        en
+          ? "A confirmed payment will be settled. Continue?"
+          : "查到支付成功将自动补记并结算，确认继续？",
+      )
+    )
+      return;
+    setBusy(true);
+    setError(false);
+    setState("");
+    try {
+      const result = await apiPost<{ state: string }>(
+        `/api/admin/orders/${orderId}/channel-check`,
+        {},
+      );
+      setState(result.state);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function load(onlyRisk: boolean, next: number) {
+    setBusy(true);
+    setError(false);
+    setRows([]);
+    try {
+      const data = await adminGet<{ items: AuditRow[] }>(
+        `/api/admin/operator-audit?page=${next}&riskOnly=${onlyRisk}`,
+      );
+      setLoaded(true);
+      setRisk(onlyRisk);
+      setPage(next);
+      setRows(data.items);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function compare() {
+    setBusy(true);
+    setError(false);
+    setBill(undefined);
+    try {
+      setBill(await apiPost<Statement>("/api/admin/channel-bill", { day }));
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const button =
+    "rounded-full bg-[var(--console-raised)] px-4 py-2 disabled:opacity-40";
+  return (
+    <details className="space-y-3 rounded-2xl p-4 text-sm">
+      <summary className="cursor-pointer font-bold">
+        {en
+          ? "Operator activity and WeChat reconciliation"
+          : "操作审计与微信对账"}
+      </summary>
+      <div className="flex flex-wrap gap-2">
+        <button
+          className={button}
+          disabled={busy}
+          onClick={() => load(false, 1)}
+        >
+          {en ? "Latest actions" : "最新操作"}
+        </button>
+        <button
+          className={button}
+          disabled={busy}
+          onClick={() => load(true, 1)}
+        >
+          {en ? "Risk blocks" : "风控拦截"}
+        </button>
+        {page > 1 && (
+          <button
+            className={button}
+            disabled={busy}
+            onClick={() => load(risk, page - 1)}
+          >
+            {en ? "Previous" : "上一页"}
+          </button>
+        )}
+        {rows.length === 50 && (
+          <button
+            className={button}
+            disabled={busy}
+            onClick={() => load(risk, page + 1)}
+          >
+            {en ? "Next" : "下一页"}
+          </button>
+        )}
+      </div>
+      <div className="max-h-64 overflow-auto font-mono text-xs">
+        {loaded &&
+          !busy &&
+          !error &&
+          !rows.length &&
+          (en ? "No matching records" : "暂无匹配记录")}
+        {rows.map((r, i) => (
+          <div key={i} className="break-all py-2">
+            {new Date(r.createdAt).toLocaleString(en ? "en" : "zh")} ·{" "}
+            {r.operation} · {r.status} {r.code}
+            <br />
+            {en ? "Actor" : "操作人"} {r.actorId || "—"} ·{" "}
+            {en ? "Target" : "对象"} {r.target || "—"} · {r.requestId}
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <label>
+          {en ? "Bill day (UTC+8)" : "账单日（北京时间）"}{" "}
+          <input
+            type="date"
+            className="bg-transparent"
+            value={day}
+            disabled={busy}
+            onChange={(e) => {
+              setDay(e.target.value);
+              setBill(undefined);
+            }}
+          />
+        </label>
+        <button className={button} disabled={busy || !day} onClick={compare}>
+          {en ? "Check WeChat statement" : "核对微信日账单"}
+        </button>
+      </div>
+      {busy && <p role="status">{en ? "Loading…" : "查询中…"}</p>}
+      {error && (
+        <p role="alert">
+          {en
+            ? "Request failed. Check access and statement availability."
+            : "查询失败，请核对权限、商户配置和账单日期。"}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          className="min-w-0 flex-1 rounded-lg bg-[var(--console-raised)] px-3 py-2 font-mono"
+          placeholder={en ? "Internal order UUID" : "内部订单 UUID"}
+          value={orderId}
+          disabled={busy}
+          onChange={(e) => {
+            setOrderId(e.target.value.trim());
+            setState("");
+          }}
+        />
+        <button
+          className={button}
+          disabled={busy || !/^[0-9a-f-]{36}$/i.test(orderId)}
+          onClick={check}
+        >
+          {en ? "Verify and settle" : "微信查单并补记"}
+        </button>
+        {state && <span role="status">{state}</span>}
+      </div>
+      {bill && (
+        <div className="max-h-64 overflow-auto">
+          <p>
+            {bill.day} · {en ? "Channel" : "渠道"} {bill.channelCount} ·{" "}
+            {en ? "Local" : "本地"} {bill.localCount} ·{" "}
+            {en ? "Differences (first 100 shown)" : "差异（展示前 100 笔）"}{" "}
+            {bill.differenceCount}
+          </p>
+          {bill.items.map((r, i) => (
+            <div key={i} className="break-all py-2 font-mono">
+              {r.orderNo} ·{" "}
+              {r.refund ? (en ? "Refund" : "退款") : en ? "Payment" : "支付"} ·{" "}
+              {r.reason}
+            </div>
+          ))}
+        </div>
+      )}
+    </details>
   );
 }

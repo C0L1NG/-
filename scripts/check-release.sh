@@ -9,7 +9,7 @@ cp compose.yaml compose.wechatpay.yaml .env.example "$tmp/"
 mkdir -p "$tmp/scripts/ops"
 cp scripts/ops/{preflight,manage,monitor,recovery}.py "$tmp/scripts/ops/"
 cp -R scripts/ops/systemd "$tmp/scripts/ops/"
-cp docs/operations/production.md "$tmp/docs/operations/"
+cp docs/operations/commerce.md docs/operations/production.md "$tmp/docs/operations/"
 cp scripts/{publish-images.sh,runtime-grants.sql,start-stack.sh,probe-stack.py} "$tmp/scripts/"
 cp docs/operations/runbook.md "$tmp/docs/operations/"
 cd "$tmp"
@@ -80,6 +80,8 @@ done
   export PATH="${PATH#*:}" APP_ENV=production WEB_ORIGIN=https://example.invalid
   export COMPOSE_DATABASE_URL=postgresql://commission_app:temporary_app@database:5432/commission
   export COMPOSE_MIGRATION_DATABASE_URL=postgresql://postgres:temporary_owner@database:5432/commission
+  ADMIN_MFA_JSON=$(python3 -c 'import base64,json,secrets,uuid;print(json.dumps({str(uuid.uuid4()):base64.b32encode(secrets.token_bytes(20)).decode() for _ in range(2)}))')
+  export ADMIN_MFA_JSON
   export PAYMENT_WEBHOOK_SECRET='' WECHAT_PAY_CONFIG_PATH="$PWD/wechat-pay.json"
   touch "$WECHAT_PAY_CONFIG_PATH"
   preflight=(python3 scripts/ops/preflight.py -f compose.yaml -f compose.wechatpay.yaml --env-file .env.example --env-file release-images.env)

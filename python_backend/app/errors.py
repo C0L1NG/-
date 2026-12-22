@@ -10,6 +10,8 @@ class APIError(Exception):
 
 
 async def api_error_handler(_request: Request, error: APIError) -> JSONResponse:
+    _request.state.code = error.code
+    _request.state.risk = error.code.startswith("RISK_")
     body = {"code": error.code}
     if error.code == "FST_ERR_VALIDATION":
         body = {"statusCode": 400, "code": error.code, "error": "Bad Request"}

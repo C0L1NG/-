@@ -42,11 +42,15 @@ export async function apiPost<T>(
   path: string,
   body: unknown,
   signal?: AbortSignal,
+  confirmAutomatic = false,
 ): Promise<T> {
   const response = await fetch(path, {
     method: "POST",
     credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(confirmAutomatic ? { "X-Confirm-Automatic": "yes" } : {}),
+    },
     body: JSON.stringify(body),
     signal,
   });

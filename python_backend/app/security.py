@@ -13,6 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .controls import stamp
 from .db import begin_read_snapshot, get_session
 from .errors import APIError
 from .models import User, UserRole
@@ -71,6 +72,11 @@ async def require_identity(
         raise APIError(401, "SESSION_REVOKED", "Please sign in again")
     if user.role != role:
         raise APIError(403, "FORBIDDEN", f"{role.name} access only")
+    if "purpose" in claims:
+        raise APIError(401, "UNAUTHORIZED")
+    if role == UserRole.ADMIN and claims.get("mfa", "") != stamp(request, user.id):
+        raise APIError(401, "SESSION_REVOKED")
+    request.state.actor = user.id
     identity = Identity(user.id, role, version)
     # Mutations own their service transaction. Release the identity read before
     # they borrow a connection; ordinary GETs keep their consistent snapshot.
@@ -132,6 +138,7 @@ def sign_token(user_id: uuid.UUID, request: Request, role: UserRole, version: in
             "iss": settings.jwt_issuer,
             "aud": settings.admin_jwt_audience if role == UserRole.ADMIN else settings.jwt_audience,
             "ver": version,
+            **({"mfa": stamp(request, user_id)} if role == UserRole.ADMIN else {}),
             "iat": now,
             "exp": now + timedelta(hours=2),
         },

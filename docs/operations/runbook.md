@@ -1,6 +1,6 @@
 # 运行、迁移与恢复手册
 
-适用版本为 Alembic `20261219_finance_review`。API、恢复任务和 Web 分别运行。
+适用版本为 Alembic `20261222_commerce`。生产升级前先完成[动态码、商户接入与复核岗位准备](commerce.md)，升级后重新执行 `scripts/runtime-grants.sql`。API、恢复任务和 Web 分别运行。
 
 ## 本轮升级注意事项
 

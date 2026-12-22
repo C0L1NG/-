@@ -468,6 +468,10 @@ export type PayoutReviewDetails = {
   frozenBalance: string;
   payoutBlocked: boolean;
   history: WithdrawalReviewAction[];
+  canApprove?: boolean;
+  reviewedOnce?: boolean;
+  automatic?: boolean;
+  transferState?: string | null;
   canStart: boolean;
   canRecordOutcome: boolean;
   canReject: boolean;

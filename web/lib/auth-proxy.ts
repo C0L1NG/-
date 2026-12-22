@@ -99,6 +99,14 @@ export async function proxyMutation(
         "Content-Type": "application/json",
         "X-Request-ID": requestId,
         ...contextHeaders,
+        ...(role === "admin" &&
+        path.endsWith("/review") &&
+        request.headers.get("X-Confirm-Automatic") === "yes"
+          ? { "X-Confirm-Automatic": "yes" }
+          : {}),
+        ...(login && role === "admin"
+          ? { "X-Admin-OTP": request.headers.get("x-admin-otp") ?? "" }
+          : {}),
         ...(token && !login ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body || undefined,

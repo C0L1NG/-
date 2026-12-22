@@ -1,6 +1,8 @@
 """Validate resolved Compose settings without printing credentials."""
 
 import json
+import re
+import uuid
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +15,22 @@ def check(services):
         return
     if api["APP_ENV"] != "production":
         raise ValueError("Unknown APP_ENV")
+    try:
+        keys = json.loads(api.get("ADMIN_MFA_JSON") or "{}")
+        if (
+            not isinstance(keys, dict)
+            or len(keys) < 2
+            or len(set(keys.values())) != len(keys)
+            or any(
+                str(uuid.UUID(k)) != k or not re.fullmatch("[A-Z2-7]{32}", v)
+                for k, v in keys.items()
+            )
+        ):
+            raise ValueError
+    except (ValueError, TypeError, AttributeError):
+        raise ValueError(
+            "Configure distinct MFA seeds for at least two admin UUIDs"
+        ) from None
     web = services["web"]["environment"]
     origin = urlsplit(web["WEB_ORIGIN"])
     if (

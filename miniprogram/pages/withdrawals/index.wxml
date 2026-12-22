@@ -38,6 +38,7 @@
       {{openReceipt === item.id ? copy['收起'] : copy['查看提现详情']}}
     </button>
     <view wx:if="{{openReceipt === item.id}}" class="spaced">
+      <button wx:if="{{item.status === 'processing'}}" class="secondary spaced" disabled="{{confirming}}" data-id="{{item.id}}" bindtap="receive">{{copy['微信确认收款']}}</button>
       <view class="muted small">{{copy['申请编号']}}</view>
       <text class="mono">{{item.id}}</text>
       <view wx:if="{{item.rejectionReason}}" class="spaced">{{copy['驳回原因：']}} {{item.rejectionReason}}</view>

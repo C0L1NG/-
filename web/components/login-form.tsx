@@ -12,6 +12,7 @@ export function LoginForm() {
   const [next, setNext] = useState("/admin/pc/");
   const [role, setRole] = useState<"admin" | "agent">("admin");
   const [username, setUsername] = useState("");
+  const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
   const [ticket, setTicket] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,7 +44,10 @@ export function LoginForm() {
         role === "admin" ? "/api/auth/admin/login" : "/api/auth/web/exchange",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(role === "admin" && otp ? { "X-Admin-OTP": otp } : {}),
+          },
           body: JSON.stringify(
             role === "admin"
               ? { username, password }
@@ -52,6 +56,13 @@ export function LoginForm() {
         },
       );
       const result = await response.json();
+      setOtp("");
+      if (result.code?.startsWith("ADMIN_OTP_"))
+        throw new Error(
+          locale === "en"
+            ? "Enter a fresh authenticator code."
+            : "请输入验证器中最新的动态码。",
+        );
       if (!response.ok)
         throw new Error(
           response.status >= 500
@@ -127,6 +138,20 @@ export function LoginForm() {
                 onChange={(e) => setPassword(e.target.value)}
                 className={field}
                 maxLength={512}
+              />
+            </label>
+            <label className="mt-4 block text-sm text-[#929292]">
+              {locale === "en"
+                ? "Authenticator code (if enabled)"
+                : "验证器动态码（如已启用）"}
+              <input
+                className={field}
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                value={otp}
+                onChange={(e) => setOtp(e.target.value)}
               />
             </label>
           </>

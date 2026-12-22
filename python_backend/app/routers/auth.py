@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -10,6 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update
 
+from ..controls import authenticate_admin, stamp
 from ..db import get_session
 from ..errors import APIError
 from ..models import User, UserRole, WebLoginTicket
@@ -78,7 +80,11 @@ async def admin_login(body: LoginBody, request: Request, session=Depends(get_ses
     )
     if not user:
         raise APIError(401, "INVALID_CREDENTIALS", "Username or password is incorrect")
-    return login_response(user, request)
+    await authenticate_admin(request, session, user)
+    response = login_response(user, request)
+    if request.app.state.mfa:
+        await session.commit()
+    return response
 
 
 @router.post("/web-ticket", response_model=LoginTicket)
@@ -93,6 +99,13 @@ async def admin_web_ticket(request: Request, identity: Identity = Depends(curren
 
 async def create_ticket(request: Request, identity: Identity):
     ticket = secrets.token_urlsafe(32)
+    if identity.role == UserRole.ADMIN and request.app.state.mfa:
+        ticket += (
+            "."
+            + hmac.digest(
+                stamp(request, identity.user_id).encode(), ticket.encode(), "sha256"
+            ).hex()
+        )
     async with request.app.state.session_factory() as session:
         async with session.begin():
             user = await session.scalar(
@@ -141,7 +154,11 @@ async def admin_wechat_login(body: AdminWechatBody, request: Request, session=De
     )
     if not user:
         raise APIError(403, "ADMIN_WECHAT_IDENTITY_NOT_LINKED")
-    return login_response(user, request)
+    await authenticate_admin(request, session, user)
+    response = login_response(user, request)
+    if request.app.state.mfa:
+        await session.commit()
+    return response
 
 
 @router.post("/web/exchange", response_model=SessionLogin)
@@ -163,6 +180,15 @@ async def exchange_ticket(body: ExchangeBody, request: Request):
                 or user.token_version != ticket.token_version
             ):
                 raise APIError(401, "SESSION_REVOKED")
+            if user.role == UserRole.ADMIN:
+                if request.app.state.mfa:
+                    raw, _, proof = body.ticket.partition(".")
+                    expected = hmac.digest(
+                        stamp(request, user.id).encode(), raw.encode(), "sha256"
+                    ).hex()
+                    if proof != expected:
+                        raise APIError(401, "LOGIN_TICKET_EXPIRED")
+                request.state.actor = user.id
             ticket.consumed_at = datetime.now(timezone.utc)
             return login_response(user, request)
 

@@ -1,6 +1,11 @@
 import type { PayoutReviewDetails } from "./api-contract.generated";
 
-export type ReviewAction = "start" | "confirm" | "reject" | "takeover";
+export type ReviewAction =
+  | "approve"
+  | "start"
+  | "confirm"
+  | "reject"
+  | "takeover";
 export function availableActions(details: PayoutReviewDetails | null) {
   const actions: ReviewAction[] = [];
   if (
@@ -12,6 +17,12 @@ export function availableActions(details: PayoutReviewDetails | null) {
     return actions;
   if (details.canTakeOver) actions.push("takeover");
   else if (details.canReview) {
+    if (
+      details.canApprove &&
+      !details.payoutBlocked &&
+      details.status === "pending"
+    )
+      actions.push("approve");
     if (
       details.status === "pending" &&
       !details.payoutBlocked &&
@@ -28,6 +39,9 @@ export function reviewKey(item: PayoutReviewDetails) {
   return JSON.stringify([
     item.withdrawalId,
     item.version,
+    item.automatic,
+    item.reviewedOnce,
+    item.transferState,
     item.status,
     item.claimedBy,
     item.accountReference,

@@ -1,8 +1,9 @@
+import asyncio
 import logging
 import re
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 import httpx
 from fastapi import FastAPI, Request
@@ -10,17 +11,22 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
+from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .checkout import supervise
 from .config import Settings
+from .controls import audit_request, mfa_keys
 from .db import make_session_factory
 from .diagnostics import safe_trace
 from .errors import APIError, api_error_handler
+from .merchant import Merchant
 from .rate_limits import check_login_limit
 from .routers.admin import router as admin_router
 from .routers.agent import auth_router, public_agent_router
 from .routers.agent import router as agent_router
 from .routers.auth import router as login_router
+from .routers.commerce import router as commerce_router
 from .routers.finance import router as finance_router
 from .schemas import APIErrorBody
 from .security import hash_password
@@ -44,7 +50,16 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        yield
+        merchant = _app.state.merchant
+        task = asyncio.create_task(supervise(session_factory, merchant)) if merchant else None
+        try:
+            yield
+        finally:
+            if task:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+                await merchant.client.aclose()
         if wechat is not None and hasattr(wechat, "close"):
             await wechat.close()
         if admin_wechat is not None and hasattr(admin_wechat, "close"):
@@ -63,9 +78,13 @@ def create_app(
         description="与原 Fastify 路由和 JSON 契约兼容的 FastAPI 服务。",
     )
     app.state.settings = settings
+    app.state.mfa = mfa_keys(settings.admin_mfa_json)
+    if settings.production and len(app.state.mfa) < 2:
+        raise ValueError("Production requires at least two distinct admin MFA enrolments")
     app.state.wechat_pay = (
         WechatPay.load(settings.wechat_pay_config_file) if settings.wechat_pay_config_file else None
     )
+    app.state.merchant = Merchant.load(settings, app.state.wechat_pay)
     app.state.session_factory = session_factory
     app.state.wechat = wechat
     app.state.admin_wechat = admin_wechat
@@ -121,6 +140,20 @@ def create_app(
                 {"code": "INTERNAL_SERVER_ERROR", "message": "Service is temporarily unavailable"},
                 status_code=500,
             )
+        if settings.protected or app.state.mfa or getattr(request.state, "risk", False):
+            # GETs can hold a read-only transaction until the response drains.
+            # Borrow the audit connection only after streaming, outside that snapshot.
+            previous = response.background
+
+            async def record():
+                try:
+                    await audit_request(request, response.status_code, request_id)
+                except Exception:
+                    logger.error("operator_audit_failed request_id=%s", request_id)
+                if previous:
+                    await previous()
+
+            response.background = BackgroundTask(record)
         if response.status_code >= 500:
             logger.error("folio_http_5xx request_id=%s status=%s", request_id, response.status_code)
         if request.url.path.startswith("/api/payments/") and response.status_code >= 400:
@@ -163,6 +196,7 @@ def create_app(
     from .routers.operations import router as operations_router
 
     app.include_router(operations_router)
+    app.include_router(commerce_router)
     app.include_router(auth_router)
     app.include_router(login_router)
     app.include_router(finance_router)

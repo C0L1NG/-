@@ -32,6 +32,10 @@ function referralFrom(options = {}) {
 App({
   globalData: { pendingReferral: "", authenticated: false },
   onLaunch(options) {
+    if (options?.path === "pages/checkout/index" && options.query?.ticket) {
+      this.globalData.loggedOut = true;
+      return;
+    }
     const referral = referralFrom(options) || savedReferral();
     let manual = true;
     try {

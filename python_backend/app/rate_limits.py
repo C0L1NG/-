@@ -11,6 +11,8 @@ from sqlalchemy import text
 from .errors import APIError
 
 LOGIN_PATHS = {
+    "/api/payments/checkout/status",
+    "/api/payments/checkout/prepay",
     "/api/auth/admin/login",
     "/api/auth/wechat/login",
     "/api/auth/wechat/admin-login",

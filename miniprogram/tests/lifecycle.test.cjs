@@ -385,3 +385,70 @@ test("explicit logout survives a cold restart with a pending invitation", async 
   assert.deepEqual(calls, ["NEW"]);
   assert.equal(storage.folio_manual_logout, undefined);
 });
+
+test("guest checkout does not register an agent or claim a client-side payment", async () => {
+  const app = appWith({
+    login() {
+      assert.fail("unexpected login");
+    },
+  });
+  const link = {
+    path: "pages/checkout/index",
+    query: { ticket: "signed-checkout" },
+  };
+  app.onLaunch(link);
+  app.onShow(link);
+  assert.equal(app.globalData.loggedOut, true);
+  let page,
+    payments = 0;
+  const paths = [];
+  vm.runInNewContext(
+    fs.readFileSync(path.join(base, "pages/checkout/index.js"), "utf8"),
+    {
+      require(name) {
+        if (name.endsWith("/locale"))
+          return {
+            localizedPage(value) {
+              page = value;
+            },
+          };
+        if (name.endsWith("/config"))
+          return { API_BASE_URL: "https://example.invalid" };
+        return {
+          request() {
+            assert.fail("no agent authorization");
+          },
+        };
+      },
+      wx: {
+        hideShareMenu() {},
+        request({ url, header, data, success }) {
+          assert.equal(header, undefined);
+          assert.equal(data.ticket, "signed-checkout");
+          paths.push(url.split("/").pop());
+          success({
+            statusCode: 200,
+            data: url.endsWith("status")
+              ? { status: "pending" }
+              : { package: "prepay_id=test" },
+          });
+        },
+        login({ success }) {
+          success({ code: "one-time-grant" });
+        },
+        requestPayment({ success }) {
+          payments++;
+          success();
+        },
+      },
+    },
+  );
+  page.setData = (patch) => Object.assign(page.data, patch);
+  page.onLoad(link.query);
+  await tick();
+  await Promise.all([page.pay(), page.pay()]);
+  assert.equal(payments, 1);
+  assert.deepEqual(paths, ["status", "prepay", "status"]);
+  assert.equal(page.data.order.status, "pending");
+  assert.ok(!page.onShareAppMessage().path.includes("signed-checkout"));
+});

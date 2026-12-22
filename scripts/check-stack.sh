@@ -10,6 +10,8 @@ export WEB_ORIGIN=https://example.invalid AGENT_REFERRAL_BASE_URL=https://exampl
 export WECHAT_APP_ID='' WECHAT_APP_SECRET='' ADMIN_WECHAT_APP_ID='' ADMIN_WECHAT_APP_SECRET=''
 PAYMENT_WEBHOOK_SECRET=$(openssl rand -hex 32)
 export PAYMENT_WEBHOOK_SECRET JWT_ISSUER=ci JWT_AUDIENCE=agent ADMIN_JWT_AUDIENCE=admin
+ADMIN_MFA_JSON=$(python3 -c 'import base64,json,secrets,uuid;print(json.dumps({str(uuid.uuid4()):base64.b32encode(secrets.token_bytes(20)).decode() for _ in range(2)}))')
+export ADMIN_MFA_JSON
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 app_password=$(openssl rand -hex 24)
 JWT_SECRET=$(openssl rand -hex 32)

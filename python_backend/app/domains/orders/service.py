@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from sqlalchemy import select, text
 
+from ...controls import risk_check
 from ...errors import APIError
 from ...models import Order, User, UserRole
 from ...security import Identity, verify_write_identity
@@ -57,6 +58,7 @@ async def create_order_record(command: CreateOrder, identity: Identity, session_
             )
             if not user:
                 raise APIError(404, "AGENT_NOT_FOUND")
+            await risk_check(session, command.promoter_id, customer=command.customer_id)
             order = Order(
                 order_no=command.order_no,
                 customer_id=command.customer_id,

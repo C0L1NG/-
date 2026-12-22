@@ -35,6 +35,13 @@ class OrderBody(BaseModel):
 async def create_order(
     body: OrderBody, request: Request, _admin: Identity = Depends(current_admin_identity)
 ):
+    if getattr(request.app.state, "merchant", None):
+        from ..wechat_pay import identifier
+
+        try:
+            identifier(body.orderNo)
+        except ValueError:
+            raise APIError(400, "INVALID_MERCHANT_ORDER_NUMBER") from None
     return await create_order_record(
         CreateOrder(
             body.orderNo, body.customerId, body.promoterId, body.totalAmount, body.profitAmount

@@ -72,6 +72,7 @@ class OperationsTest(unittest.TestCase):
     def test_production_gate(self):
         api = dict(
             APP_ENV="production",
+            ADMIN_MFA_JSON='{"00000000-0000-4000-8000-000000000001":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","00000000-0000-4000-8000-000000000002":"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"}',
             DATABASE_URL="postgresql://app:password@database/commission",
             PAYMENT_WEBHOOK_SECRET="key",
             BFF_CONTEXT_SECRET="shared",
@@ -89,6 +90,7 @@ class OperationsTest(unittest.TestCase):
         }
         preflight.check(services)
         for config, settings in (
+            (api, dict(ADMIN_MFA_JSON="{}")),
             (api, dict(WECHAT_PAY_CONFIG_FILE="other")),
             (web, dict(WEB_ORIGIN="http://localhost")),
             (

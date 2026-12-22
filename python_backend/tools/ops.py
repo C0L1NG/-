@@ -43,16 +43,16 @@ async def run(args):
                     )
                     if user:
                         raise ValueError("Admin already exists; use rotate-password")
-                    session.add(
-                        User(
-                            role=UserRole.ADMIN,
-                            login_name=args.username,
-                            password_hash=hashed,
-                            display_name=args.username,
-                            wechat_open_id=args.wechat_open_id,
-                        )
+                    admin = User(
+                        role=UserRole.ADMIN,
+                        login_name=args.username,
+                        password_hash=hashed,
+                        display_name=args.username,
+                        wechat_open_id=args.wechat_open_id,
                     )
-            print("Admin created")
+                    session.add(admin)
+                    await session.flush()
+            print(f"Admin created: {admin.id}")
         elif args.command == "rotate-password":
             hashed = hash_password(getpass.getpass("New password (12+ characters): "))
             async with factory() as session:

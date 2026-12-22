@@ -13,6 +13,7 @@
     <button class="button spaced" bindtap="login">{{copy['微信重新登录']}}</button>
   </view>
   <block wx:else>
+    <navigator class="secondary spaced" url="/pages/checkout/index">{{copy['微信收银台']}}</navigator>
     <view wx:if="{{error}}" class="error" bindtap="retry">{{error}} {{copy['· 点击重试']}}</view>
     <button wx:if="{{pendingReferral && error}}" class="secondary spaced" bindtap="abandonReferral">{{copy['不使用此邀请']}}</button>
     <view class="card inline">

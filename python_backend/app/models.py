@@ -122,6 +122,8 @@ class Order(Base):
         CheckConstraint("profit_amount <= total_amount", name="orders_profit_within_total"),
         Index("orders_order_no_key", "order_no", unique=True),
         Index("orders_customer_id_idx", "customer_id"),
+        Index("customer_order_rate", "customer_id", "created_at"),
+        Index("agent_order_rate", "promoter_id", "created_at"),
         Index("orders_promoter_id_idx", "promoter_id"),
         Index("orders_paid_at_idx", "paid_at", "id"),
         Index("orders_settled_at_idx", "settled_at", "id"),
@@ -704,4 +706,66 @@ class RefundResolution(Base):
     owning_order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="RESTRICT"))
     channel_reference: Mapped[str] = mapped_column(String(128))
     reason: Mapped[str] = mapped_column(String(256))
+    created_at: Mapped[datetime] = created_at()
+
+
+class OperatorAudit(Base):
+    __tablename__ = "operator_audit"
+    __table_args__ = (Index("operator_time_idx", text("created_at DESC"), "id"),)
+    id: Mapped[uuid.UUID] = uuid_id()
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    operation: Mapped[str] = mapped_column(String(128))
+    target: Mapped[uuid.UUID | None]
+    status: Mapped[int]
+    code: Mapped[str | None] = mapped_column(String(80))
+    request_id: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = created_at()
+
+
+class AdminCounter(Base):
+    __tablename__ = "admin_counters"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    last_step: Mapped[int] = mapped_column(BigInteger)
+
+
+class PayoutReview(Base):
+    __tablename__ = "payout_reviews"
+    withdrawal_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("withdrawals.id"), primary_key=True)
+    reviewer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int]
+    created_at: Mapped[datetime] = created_at()
+
+
+class TransferJob(Base):
+    __tablename__ = "transfer_jobs"
+    __table_args__ = (
+        Index(
+            "transfer_due",
+            "next_check",
+            postgresql_where=text("state <> 'success' AND state <> 'failed'"),
+        ),
+        CheckConstraint(
+            "state IN ('queued','unknown','waiting','success','failed','blocked')",
+            name="transfer_state",
+        ),
+    )
+    withdrawal_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("withdrawals.id"), primary_key=True)
+    merchant: Mapped[str] = mapped_column(String(32))
+    app_id: Mapped[str] = mapped_column(String(32))
+    state: Mapped[str] = mapped_column(String(32), server_default=text("'queued'"))
+    bill_no: Mapped[str | None] = mapped_column(String(64), unique=True)
+    package: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(server_default=text("0"))
+    next_check: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = created_at()
+
+
+class CheckoutIntent(Base):
+    __tablename__ = "checkout_intents"
+    __table_args__ = (Index("checkout_due", "next_check"),)
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id"), primary_key=True)
+    payer_hash: Mapped[str] = mapped_column(String(64))
+    next_check: Mapped[datetime] = created_at()
+    channel_state: Mapped[str] = mapped_column(String(32), server_default=text("'PENDING'"))
+    prepay_id: Mapped[str | None] = mapped_column(String(128))
     created_at: Mapped[datetime] = created_at()

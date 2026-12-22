@@ -531,6 +531,35 @@ localizedPage(
           });
         });
     },
+    async receive(event) {
+      if (this.data.confirming) return;
+      this.setData({ confirming: true, error: "" });
+      try {
+        const info = await request(
+          `/api/agent/withdrawals/${event.currentTarget.dataset.id}/transfer`,
+        );
+        if (
+          !info.package ||
+          info.state !== "waiting" ||
+          !wx.requestMerchantTransfer
+        )
+          throw new Error();
+        await new Promise((resolve, reject) =>
+          wx.requestMerchantTransfer({
+            mchId: info.mchId,
+            appId: info.appId,
+            package: info.package,
+            success: resolve,
+            fail: reject,
+          }),
+        );
+        this.onShow();
+      } catch {
+        this.setData({ error: "暂无可确认的转账，请核对提现状态。" });
+      } finally {
+        this.setData({ confirming: false });
+      }
+    },
     toggleReceipt(event) {
       const { id } = event.currentTarget.dataset;
       this.setData({ openReceipt: this.data.openReceipt === id ? "" : id });

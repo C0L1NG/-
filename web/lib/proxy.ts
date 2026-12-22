@@ -19,6 +19,7 @@ type AgentResource =
   | `withdrawal-intents/${string}`
   | "wallet";
 type AdminResource =
+  | "operator-audit"
   | "system-health"
   | "reconciliation-cases"
   | "operations-summary"

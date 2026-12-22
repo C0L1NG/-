@@ -370,6 +370,10 @@ class ChannelEvidence(Contract):
 
 
 class PayoutReviewDetails(PayoutDetails):
+    canApprove: bool = False
+    reviewedOnce: bool = False
+    automatic: bool = False
+    transferState: str | None = None
     canStart: bool
     canRecordOutcome: bool
     canReject: bool

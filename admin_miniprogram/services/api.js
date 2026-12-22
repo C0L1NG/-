@@ -17,6 +17,7 @@ function send(path, options = {}) {
       timeout: 15000,
       data: options.data,
       header: {
+        ...(options.otp ? { "X-Admin-OTP": options.otp } : {}),
         Authorization:
           "Bearer " +
           (options.token ?? (wx.getStorageSync("admin_access_token") || "")),
@@ -42,7 +43,7 @@ function send(path, options = {}) {
     }),
   );
 }
-function login(credentials, renew = false) {
+function login(credentials, renew = false, otp = "") {
   if (renew && stopped) return Promise.reject(cancelled());
   stopped = false;
   const attemptEpoch = epoch;
@@ -50,13 +51,18 @@ function login(credentials, renew = false) {
   const flight = Promise.resolve()
     .then(() =>
       credentials
-        ? send("/api/auth/admin/login", { method: "POST", data: credentials })
+        ? send("/api/auth/admin/login", {
+            method: "POST",
+            otp,
+            data: credentials,
+          })
         : new Promise((resolve, reject) =>
             wx.login({
               success: ({ code }) => {
                 if (!current(attemptEpoch)) return reject(cancelled());
                 return send("/api/auth/wechat/admin-login", {
                   method: "POST",
+                  otp,
                   data: { code },
                 })
                   .then(resolve)

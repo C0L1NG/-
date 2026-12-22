@@ -1,0 +1,23 @@
+<view class="page">
+  <view class="locale-row">
+    <view class="title">{{copy['微信收银台']}}</view>
+    <button class="locale-toggle" bindtap="toggleLanguage">{{copy.languageButton}}</button>
+  </view>
+  <view class="card" wx:if="{{guest}}">
+    <block wx:if="{{order}}">
+      <view class="muted">{{copy['订单号']}} · {{order.orderNo}}</view>
+      <view class="title spaced">¥{{order.amount}}</view>
+      <view class="strong">{{order.status === 'pending' ? copy['待支付'] : order.status === 'paid' ? copy['已支付'] : order.status === 'refunded' ? copy['已退款'] : copy['订单已失效或暂不可用']}}</view>
+      <button wx:if="{{order.status === 'pending'}}" class="button spaced" bindtap="pay" disabled="{{busy}}">{{copy['微信支付']}}</button>
+    </block>
+    <button class="secondary spaced" bindtap="refresh" disabled="{{busy}}">{{copy['刷新支付状态']}}</button>
+    <view class="muted spaced">{{copy['支付结果以平台确认为准，请勿重复付款。']}}</view>
+  </view>
+  <view class="card" wx:else>
+    <view class="muted">{{copy['仅限本人的待支付订单，链接有效期 15 分钟。']}}</view>
+    <input class="input spaced" placeholder="{{copy['订单号']}}" bindinput="input" maxlength="32" disabled="{{busy}}"/>
+    <button class="button spaced" bindtap="generate" disabled="{{busy || !orderNo}}">{{copy['生成付款单']}}</button>
+    <button class="secondary spaced" wx:if="{{ready}}" open-type="share">{{copy['分享付款单']}}</button>
+  </view>
+  <view class="error" wx:if="{{error}}">{{error}}</view>
+</view>

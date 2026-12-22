@@ -1,6 +1,8 @@
 x-backend-environment: &backend
   DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set the URL-encoded DSN using the database hostname}
   APP_ENV: ${APP_ENV:-development}
+  ADMIN_MFA_JSON: ${ADMIN_MFA_JSON:-}
+  DUAL_REVIEW: ${DUAL_REVIEW:-false}
   JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
   JWT_ISSUER: ${JWT_ISSUER:-saas-distribution}
   JWT_AUDIENCE: ${JWT_AUDIENCE:-agent-portal}

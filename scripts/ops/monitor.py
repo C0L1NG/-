@@ -12,6 +12,9 @@ from recovery import run
 
 QUERY = """
 SELECT json_build_object(
+ 'channel_reviews',(SELECT count(*) FROM checkout_intents WHERE channel_state='REVIEW' OR (channel_state='PENDING' AND next_check<now()-interval '5 minutes')),
+ 'transfers_stuck',(SELECT count(*) FROM transfer_jobs WHERE state='blocked' OR (state='unknown' AND attempts>=3) OR (state NOT IN ('success','failed') AND next_check<now()-interval '5 minutes')),
+ 'risk_blocks',(SELECT count(*) FROM operator_audit WHERE created_at>now()-interval '5 minutes' AND code LIKE 'RISK_%'),
  'overdue_receipts', (SELECT count(*) FROM payment_inbox WHERE status <> 'processed' AND created_at < now()-interval '5 minutes'),
  'exhausted_receipts', (SELECT count(*) FROM payment_inbox WHERE status <> 'processed' AND attempts>=20),
  'refund_holds', (SELECT count(*) FROM orders WHERE refund_pending AND updated_at < now()-interval '5 minutes'),
@@ -76,6 +79,7 @@ def collect(dc, state):
             "api",
             timeout=12,
         )
+        metrics["audit_errors"] = log.count("operator_audit_failed request_id=")
         metrics["api_5xx"] = log.count("folio_http_5xx request_id=")
         metrics["notice_errors"] = log.count("folio_notice_failure request_id=")
     except Exception:

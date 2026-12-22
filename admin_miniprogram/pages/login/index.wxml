@@ -7,6 +7,7 @@
   </view>
   <view class="card">
     <view class="muted">{{copy['微信身份必须由平台预先绑定为管理员。']}}</view>
+    <input class="input spaced" type="number" maxlength="6" value="{{otp}}" bindinput="otp" placeholder="{{copy['验证器动态码（如已启用）']}}"/>
     <button class="button spaced" loading="{{busy}}" bindtap="wechat">{{copy['微信管理员登录']}}</button>
     <view class="muted spaced">{{copy['或使用管理员账号']}}</view>
     <input class="input spaced" value="{{username}}" bindinput="username" placeholder="{{copy['管理员账号']}}"/>

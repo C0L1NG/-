@@ -23,12 +23,20 @@ class Settings:
 
     wechat_pay_config_file: str = ""
     production: bool = False
+    admin_mfa_json: str = ""
+    dual_review: bool = False
+
+    @property
+    def protected(self):
+        return self.production or self.dual_review
 
     @classmethod
     def from_env(cls) -> "Settings":
         load_dotenv()
         values = cls(
             wechat_pay_config_file=os.getenv("WECHAT_PAY_CONFIG_FILE", ""),
+            admin_mfa_json=os.getenv("ADMIN_MFA_JSON", ""),
+            dual_review=os.getenv("DUAL_REVIEW") == "true",
             production=os.getenv("APP_ENV") == "production",
             database_url=os.getenv("DATABASE_URL", ""),
             jwt_secret=os.getenv("JWT_SECRET", ""),

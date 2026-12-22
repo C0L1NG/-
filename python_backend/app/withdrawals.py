@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from sqlalchemy import func, select, text
 
+from .controls import risk_check
 from .domains.withdrawal.eligibility import (
     assert_no_pending_refund,
     require_destination,
@@ -12,8 +13,11 @@ from .domains.withdrawal.evidence import require_consistent
 from .domains.withdrawal.evidence import withdrawal_history_matches as withdrawal_history_matches
 from .errors import APIError
 from .models import (
+    OperatorAudit,
     PayoutAccount,
     PayoutDestinationAccess,
+    PayoutReview,
+    TransferJob,
     User,
     UserRole,
     Withdrawal,
@@ -65,6 +69,8 @@ async def request_withdrawal(
                     raise APIError(409, "IDEMPOTENCY_CONFLICT")
                 return previous
             await require_destination(session, owner, scope)
+            if scope == "agent":
+                await risk_check(session, owner, amount=amount)
             account = await session.scalar(
                 select(PayoutAccount).where(
                     PayoutAccount.id == account_id,
@@ -106,6 +112,10 @@ async def review_withdrawal(
     reason: str | None = None,
     failure_reference: str | None = None,
     expected_version: int | None = None,
+    protected=False,
+    merchant=None,
+    channel_result=False,
+    confirm_automatic=False,
     identity=None,
 ) -> Withdrawal:
     reference = reference.strip() if reference is not None else None
@@ -123,6 +133,60 @@ async def review_withdrawal(
             if not item:
                 raise APIError(404, "WITHDRAWAL_NOT_FOUND")
             await require_consistent(session, item)
+            review = await session.get(PayoutReview, item.id)
+            job = await session.get(TransferJob, item.id, with_for_update=True)
+            if job and not channel_result:
+                raise APIError(409, "CHANNEL_OWNS_TRANSFER")
+            if channel_result:
+                if (
+                    not job
+                    or job.state not in ("waiting", "unknown")
+                    or item.status != "processing"
+                    or item.claimed_by != admin_id
+                ):
+                    raise APIError(409, "TRANSFER_STATE_CHANGED")
+                bill = reference or failure_reference
+                if job.bill_no and job.bill_no != bill:
+                    raise APIError(409, "TRANSFER_BILL_MISMATCH")
+                job.bill_no = bill
+                job.state = "success" if action == "confirm" else "failed"
+                job.package = None
+                job.updated_at = func.now()
+                session.add(
+                    OperatorAudit(operation="transfer." + job.state, target=item.id, status=200)
+                )
+            if protected and action in ("approve", "start"):
+                if admin_id == item.user_id:
+                    raise APIError(409, "SELF_APPROVAL_FORBIDDEN")
+                if expected_version != item.version or item.status != "pending":
+                    raise APIError(409, "WITHDRAWAL_VERSION_CONFLICT")
+                if action == "approve":
+                    if review and review.reviewer_id != admin_id:
+                        raise APIError(409, "ALREADY_APPROVED")
+                    if not review:
+                        await require_destination(
+                            session, item.user_id, item.account_scope, item.id
+                        )
+                        await assert_no_pending_refund(session, item.user_id, item.account_scope)
+                        session.add(
+                            PayoutReview(
+                                withdrawal_id=item.id, reviewer_id=admin_id, version=item.version
+                            )
+                        )
+                        session.add(
+                            OperatorAudit(
+                                actor_id=admin_id,
+                                operation="withdrawal.approve",
+                                target=item.id,
+                                status=200,
+                            )
+                        )
+                    return item
+                if not review or review.version != item.version or admin_id == review.reviewer_id:
+                    raise APIError(409, "SECOND_REVIEWER_REQUIRED")
+                prior = await session.get(User, review.reviewer_id, with_for_update={"read": True})
+                if not prior or prior.role != UserRole.ADMIN or not prior.is_active:
+                    raise APIError(409, "APPROVAL_INACTIVE")
             target = {"start": "processing", "confirm": "paid", "reject": "rejected"}[action]
             # Preserve old clients: rejected transferReference was a reason/failure receipt.
             rejection_reason = reason or reference if action == "reject" else None
@@ -161,6 +225,31 @@ async def review_withdrawal(
                 block = await wallet_block(session, item.user_id, item.account_scope, account, item)
                 if block:
                     raise APIError(409, block)
+                if confirm_automatic and not (
+                    protected and merchant and merchant.transfer and item.account_scope == "agent"
+                ):
+                    raise APIError(409, "PAYOUT_MODE_CHANGED")
+                if protected and merchant and merchant.transfer and item.account_scope == "agent":
+                    dest = await session.get(PayoutAccount, item.account_id)
+                    if confirm_automatic != bool(dest and dest.provider == "wechat"):
+                        raise APIError(409, "PAYOUT_MODE_CHANGED")
+                    if dest and dest.provider == "wechat":
+                        if (
+                            not dest.verified
+                            or dest.user_id != item.user_id
+                            or dest.account_scope != "agent"
+                            or dest.status not in ("active", "retired")
+                        ):
+                            raise APIError(409, "VERIFIED_PAYOUT_ACCOUNT_REQUIRED")
+                        if item.amount * 100 > merchant.transfer["max_fen"]:
+                            raise APIError(409, "RISK_TRANSFER_LIMIT")
+                        session.add(
+                            TransferJob(
+                                withdrawal_id=item.id,
+                                merchant=merchant.wx.merchant_id,
+                                app_id=merchant.wx.app_id,
+                            )
+                        )
                 item.claimed_by = admin_id
             if action == "confirm" and item.status != "processing":
                 raise APIError(409, "VERIFIED_TRANSFER_REFERENCE_REQUIRED")
@@ -217,6 +306,11 @@ async def take_over_withdrawal(
             .execution_options(populate_existing=True)
         )
         await require_consistent(session, item)
+        if await session.get(TransferJob, item.id):
+            raise APIError(409, "CHANNEL_OWNS_TRANSFER")
+        review = await session.get(PayoutReview, item.id)
+        if review and identity.user_id in (review.reviewer_id, item.user_id):
+            raise APIError(409, "SECOND_REVIEWER_REQUIRED")
         if item.status == "processing" and item.claimed_by == identity.user_id:
             last = await session.scalar(
                 select(WithdrawalAction).where(
@@ -268,6 +362,8 @@ async def release_destination(withdrawal_id, expected_version, identity, session
         item = await session.get(Withdrawal, withdrawal_id, with_for_update=True)
         if item is None:
             raise APIError(404, "WITHDRAWAL_NOT_FOUND")
+        if await session.get(TransferJob, item.id):
+            raise APIError(409, "CHANNEL_OWNS_TRANSFER")
         if item.version != expected_version or item.status != "processing":
             raise APIError(409, "WITHDRAWAL_VERSION_CONFLICT")
         if item.claimed_by != identity.user_id:

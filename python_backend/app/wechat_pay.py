@@ -1,6 +1,7 @@
 """WeChat Pay API v3, direct merchant, pinned WeChat Pay public key mode."""
 
 import base64
+import hashlib
 import json
 import re
 import time
@@ -15,7 +16,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy import select
 
 from .errors import APIError
-from .models import Order
+from .models import CheckoutIntent, Order
 from .payments import ChannelNotice, accept_payment_notice
 
 
@@ -132,6 +133,7 @@ class WechatPay:
                 identifier(data["out_trade_no"]),
                 total,
                 dict(
+                    payer=data.get("payer", {}).get("openid"),
                     provider="wechatpay",
                     eventId=identifier(body["id"], 64),
                     transactionId=transaction if paid else identifier(data["refund_id"]),
@@ -151,6 +153,17 @@ class WechatPay:
                     select(Order.id, Order.total_amount).where(Order.order_no == number)
                 )
             ).one_or_none()
+            payer = fields.pop("payer")
+            intent = (
+                await session.get(CheckoutIntent, row.id)
+                if row and fields["type"] == "paid"
+                else None
+            )
+            if intent and (
+                not isinstance(payer, str)
+                or hashlib.sha256(payer.encode()).hexdigest() != intent.payer_hash
+            ):
+                raise APIError(409, "RISK_PAYER_MISMATCH")
         if row is None:
             raise APIError(404, "ORDER_NOT_FOUND")
         if total != row.total_amount:

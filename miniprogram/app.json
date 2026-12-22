@@ -6,7 +6,8 @@
     "pages/profile/index",
     "pages/referral/index",
     "pages/team/index",
-    "pages/withdrawals/index"
+    "pages/withdrawals/index",
+    "pages/checkout/index"
   ],
   "window": {
     "navigationBarTitleText": "合伙人账户",

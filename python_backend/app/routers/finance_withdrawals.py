@@ -14,7 +14,9 @@ from ..errors import APIError
 from ..models import (
     CommissionRole,
     PayoutAccount,
+    PayoutReview,
     PlatformWallet,
+    TransferJob,
     User,
     UserRole,
     Wallet,
@@ -236,6 +238,9 @@ async def withdrawal_review(
             body.action,
             body.transferReference,
             request.app.state.session_factory,
+            protected=request.app.state.settings.protected,
+            merchant=request.app.state.merchant,
+            confirm_automatic=request.headers.get("X-Confirm-Automatic") == "yes",
             reason=body.rejectionReason,
             failure_reference=body.failureReference,
             expected_version=body.expectedVersion,
@@ -361,7 +366,11 @@ async def payout_details(
             block_reason = await wallet_block(
                 session, item.user_id, item.account_scope, wallet, item
             )
-    can_record = consistent and item.status == "processing" and item.claimed_by == admin
+    review = await session.get(PayoutReview, item.id)
+    protected = request.app.state.settings.protected
+    job = await session.get(TransferJob, item.id)
+    permitted = admin != item.user_id and (not review or review.reviewer_id != admin)
+    can_record = not job and consistent and item.status == "processing" and item.claimed_by == admin
     can_reject = (consistent and item.status == "pending") or can_record
     return {
         "ownerName": owner.display_name or "未命名账户",
@@ -374,7 +383,28 @@ async def payout_details(
         "payoutBlocked": block_reason is not None,
         **(
             {
-                "canStart": item.status == "pending" and block_reason is None,
+                "canStart": item.status == "pending"
+                and block_reason is None
+                and (not protected or bool(review and permitted)),
+                "canApprove": bool(
+                    protected
+                    and permitted
+                    and not review
+                    and item.status == "pending"
+                    and not block_reason
+                ),
+                "reviewedOnce": bool(review),
+                "automatic": bool(
+                    job
+                    or (
+                        protected
+                        and request.app.state.merchant
+                        and request.app.state.merchant.transfer
+                        and item.account_scope == "agent"
+                        and account.provider == "wechat"
+                    )
+                ),
+                "transferState": job.state if job else None,
                 "canRecordOutcome": can_record,
                 "canReject": can_reject,
                 "canAddEvidence": not consistent,
@@ -397,7 +427,9 @@ async def payout_details(
                 "payoutReference": item.payout_reference,
                 "failureReference": item.failure_reference,
                 "rejectionReason": item.rejection_reason,
-                "canTakeOver": consistent
+                "canTakeOver": not job
+                and (not review or permitted)
+                and consistent
                 and item.status == "processing"
                 and claimant is not None
                 and (not claimant.is_active or claimant.role != UserRole.ADMIN),
