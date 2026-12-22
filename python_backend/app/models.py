@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 
@@ -7,6 +7,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     FetchedValue,
     ForeignKey,
     Index,
@@ -103,6 +104,9 @@ class User(Base):
     parent_bound_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True, precision=6))
     login_name: Mapped[str | None] = mapped_column(String(80), unique=True)
     password_hash: Mapped[str | None] = mapped_column(String(256))
+    # Read only during approval checks. Legacy upgrades also use this mapper.
+    __mapper_args__ = {"exclude_properties": ["approval_version"]}
+    approval_version = mapped_column(Integer, server_default=text("0"))
     token_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     created_at: Mapped[datetime] = created_at()
@@ -750,6 +754,9 @@ class TransferJob(Base):
         ),
     )
     withdrawal_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("withdrawals.id"), primary_key=True)
+    block_reason: Mapped[str | None] = mapped_column(String(48))
+    replacement: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    replacement_version: Mapped[int | None]
     merchant: Mapped[str] = mapped_column(String(32))
     app_id: Mapped[str] = mapped_column(String(32))
     state: Mapped[str] = mapped_column(String(32), server_default=text("'queued'"))
@@ -780,3 +787,78 @@ class TenantBinding(Base):
     singleton: Mapped[bool] = mapped_column(Boolean, primary_key=True, server_default=text("true"))
     tenant_id: Mapped[str] = mapped_column(String(48))
     bound_at: Mapped[datetime] = created_at()
+
+
+class PayoutGate(Base):
+    __tablename__ = "payout_gate"
+    __table_args__ = (
+        CheckConstraint("singleton", name="payout_gate_singleton_check"),
+        CheckConstraint(
+            "first_admin IS DISTINCT FROM second_admin OR first_admin IS NULL",
+            name="payout_gate_check",
+        ),
+    )
+    singleton: Mapped[bool] = mapped_column(primary_key=True, server_default=text("true"))
+    epoch: Mapped[uuid.UUID] = mapped_column(server_default=text("gen_random_uuid()"))
+    fingerprint: Mapped[str | None] = mapped_column(Text)
+    revision: Mapped[str | None] = mapped_column(Text)
+    snapshot: Mapped[str | None] = mapped_column(Text)
+    prepared_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    heartbeat: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    first_admin: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    second_admin: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    first_version: Mapped[int | None]
+    second_version: Mapped[int | None]
+
+
+class PayoutInstruction(Base):
+    __tablename__ = "payout_instructions"
+    __table_args__ = (
+        CheckConstraint("(merchant IS NULL)=(app_id IS NULL)", name="payout_instructions_check"),
+    )
+    withdrawal_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("withdrawals.id"), primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    reviewer: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    claimant: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    reviewer_version: Mapped[int | None]
+    claimant_version: Mapped[int | None]
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payout_accounts.id"))
+    merchant: Mapped[str | None] = mapped_column(String(32))
+    app_id: Mapped[str | None] = mapped_column(String(32))
+    epoch: Mapped[uuid.UUID | None]
+    fingerprint: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at()
+
+
+class ChannelTime(Base):
+    __tablename__ = "channel_times"
+    reference: Mapped[str] = mapped_column(Text, primary_key=True)
+    refund: Mapped[bool] = mapped_column(primary_key=True)
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id"))
+    occurred_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True))
+
+
+class BillReport(Base):
+    __tablename__ = "bill_reports"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date)
+    merchant: Mapped[str] = mapped_column(Text)
+    app_id: Mapped[str] = mapped_column(Text)
+    channel_count: Mapped[int]
+    local_count: Mapped[int]
+    differences: Mapped[list] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = created_at()
+
+
+class BillReview(Base):
+    __tablename__ = "bill_reviews"
+    __table_args__ = (
+        CheckConstraint("stage IN ('claim','verify')", name="bill_reviews_stage_check"),
+    )
+    report: Mapped[uuid.UUID] = mapped_column(ForeignKey("bill_reports.id"), primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True)
+    stage: Mapped[str] = mapped_column(Text, primary_key=True)
+    actor: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    note: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at()

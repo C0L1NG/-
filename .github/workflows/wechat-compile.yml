@@ -17,14 +17,16 @@ jobs:
           node-version: "22"
       - run: npm install --prefix "$RUNNER_TEMP/wechat-sdk" --no-audit --no-fund miniprogram-ci@2.1.26
       - name: Configure tenant release candidate
-        if: vars.FOLIO_TENANT_ID != ''
         env:
+          REGISTRY: ${{ vars.FOLIO_TENANT_REGISTRY }}
           TENANT: ${{ vars.FOLIO_TENANT_ID }}
           API: ${{ vars.FOLIO_API_ORIGIN }}
           WEB: ${{ vars.FOLIO_WEB_ORIGIN }}
           AGENT: ${{ vars.AGENT_WX_CI_APP_ID }}
           ADMIN: ${{ vars.ADMIN_WX_CI_APP_ID }}
-        run: python3 scripts/configure-miniprogram.py --tenant-id "$TENANT" --api-url "$API" --web-url "$WEB" --agent-appid "$AGENT" --admin-appid "$ADMIN"
+        run: |
+          printf '%s' "$REGISTRY" > "$RUNNER_TEMP/tenants.json"
+          python3 scripts/configure-miniprogram.py --registry "$RUNNER_TEMP/tenants.json" --tenant-id "$TENANT" --api-url "$API" --web-url "$WEB" --agent-appid "$AGENT" --admin-appid "$ADMIN"
       - name: Compile both mini programs without publishing
         env:
           AGENT_WX_CI_APP_ID: ${{ vars.AGENT_WX_CI_APP_ID }}

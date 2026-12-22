@@ -1,3 +1,9 @@
+const matchesTenant = (headers = {}) =>
+  !TENANT_ID ||
+  Object.entries(headers)
+    .filter(([name]) => name.toLowerCase() === "x-folio-tenant")
+    .map(([, value]) => value)
+    .join(",") === TENANT_ID;
 const { API_BASE_URL, TENANT_ID } = require("../config");
 let loginFlight = null;
 let epoch = 0;
@@ -24,15 +30,19 @@ function send(path, options = {}) {
           (options.token ?? (wx.getStorageSync("admin_access_token") || "")),
         "Content-Type": "application/json",
       },
-      success: ({ statusCode, data }) =>
-        statusCode >= 200 && statusCode < 300
-          ? resolve(data)
-          : reject(
-              Object.assign(
-                new Error(data?.message || data?.code || "请求失败"),
-                { statusCode, data },
+      success: ({ statusCode, data, header }) =>
+        !matchesTenant(header)
+          ? reject(
+              Object.assign(new Error("TENANT_MISMATCH"), { statusCode: 403 }),
+            )
+          : statusCode >= 200 && statusCode < 300
+            ? resolve(data)
+            : reject(
+                Object.assign(
+                  new Error(data?.message || data?.code || "请求失败"),
+                  { statusCode, data },
+                ),
               ),
-            ),
       fail: ({ errMsg = "" } = {}) =>
         reject(
           Object.assign(new Error("请求未能完成，请稍后重试。"), {
@@ -98,26 +108,8 @@ function request(path, options = {}) {
     })
     .catch(async (error) => {
       if (!current(requestEpoch)) throw error;
-      const mayRenew =
-        error.statusCode === 401 &&
-        error.data?.code !== "SESSION_REVOKED" &&
-        !options.noRenew &&
-        wx.getStorageSync("admin_login_method") === "wechat";
-      if (!mayRenew) {
-        if ([401, 403].includes(error.statusCode)) clearSession();
-        throw error;
-      }
-      try {
-        await login(undefined, true);
-        if (!current(requestEpoch)) throw cancelled();
-        const result = await send(path, options);
-        if (!current(requestEpoch)) throw cancelled();
-        return result;
-      } catch (failure) {
-        if (current(requestEpoch) && [401, 403].includes(failure.statusCode))
-          clearSession();
-        throw failure;
-      }
+      if ([401, 403].includes(error.statusCode)) clearSession();
+      throw error;
     });
 }
 function clearSession() {

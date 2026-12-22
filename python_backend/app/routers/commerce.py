@@ -1,14 +1,17 @@
 import uuid
 from datetime import date
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, text
 
-from ..bills import compare
-from ..checkout import issue, prepare, reconcile_order, resolve
+from ..bills import compare, read_report
+from ..checkout import issue, payable, prepare, reconcile_order, resolve
 from ..db import get_session
+from ..domains.transfer.gate import control
+from ..domains.transfer.reapproval import replace_approval
 from ..errors import APIError
 from ..models import CheckoutIntent, OperatorAudit, Order, PaymentStatus, TransferJob, Withdrawal
 from ..security import (
@@ -71,7 +74,7 @@ async def status(body: Grant, request: Request, db=Depends(get_session)):
     status = order.payment_status.value
     if order.payment_status == PaymentStatus.PENDING:
         intent = await db.get(CheckoutIntent, order.id)
-        if intent and intent.channel_state in ("CLOSED", "REVOKED", "PAYERROR"):
+        if order.refund_pending or not payable(intent):
             status = "failed"
     return {
         "orderNo": order.order_no,
@@ -176,6 +179,12 @@ async def audit(
 
 class BillBody(BaseModel):
     day: date
+    reportId: uuid.UUID | None = None
+    resume: bool = False
+    page: int = Field(1, ge=1, le=100000)
+    position: int | None = None
+    stage: Literal["claim", "verify"] | None = None
+    note: str | None = Field(None, max_length=256)
 
 
 @router.post("/api/admin/channel-bill")
@@ -186,6 +195,66 @@ async def channel_bill(
     channel=Depends(merchant),
 ):
     try:
+        if body.resume:
+            async with request.app.state.session_factory() as db:
+                body.reportId = await db.scalar(
+                    text(
+                        """SELECT id FROM bill_reports WHERE day=:day AND merchant=:m AND app_id=:a ORDER BY created_at DESC LIMIT 1"""
+                    ),
+                    dict(day=body.day, m=channel.wx.merchant_id, a=channel.wx.app_id),
+                )
+                if not body.reportId:
+                    raise APIError(404, "REPORT_NOT_FOUND")
+        if body.reportId:
+            return await read_report(
+                request.app.state.session_factory,
+                channel,
+                body.reportId,
+                body.page,
+                admin,
+                body.position,
+                body.stage,
+                body.note,
+            )
+        if body.stage or body.page != 1:
+            raise APIError(400, "REPORT_ID_REQUIRED")
         return await compare(request.app.state.session_factory, channel, body.day)
     except httpx.HTTPError:
         raise APIError(502, "CHANNEL_UNAVAILABLE") from None
+
+
+class DispatchCommand(BaseModel):
+    action: Literal["status", "pause", "approve"]
+    epoch: uuid.UUID | None = None
+
+
+@router.post("/api/admin/dispatch")
+async def dispatch(body: DispatchCommand, request: Request, admin=Depends(current_admin_identity)):
+    state = request.app.state
+    if body.action == "approve" and not (
+        state.settings.production and state.merchant and state.merchant.transfer
+    ):
+        raise APIError(409, "TRANSFER_DISABLED")
+    return await control(state.session_factory, admin, body.action, body.epoch)
+
+
+class Replacement(Approval):
+    reason: str = Field(min_length=5, max_length=240, pattern=r"\S")
+
+
+@router.post("/api/admin/withdrawals/{withdrawal_id}/reapprove")
+async def reapprove(
+    withdrawal_id: uuid.UUID,
+    body: Replacement,
+    request: Request,
+    admin=Depends(current_admin_identity),
+    channel=Depends(merchant),
+):
+    return await replace_approval(
+        request.app.state.session_factory,
+        admin,
+        withdrawal_id,
+        body.expectedVersion,
+        body.reason,
+        channel,
+    )

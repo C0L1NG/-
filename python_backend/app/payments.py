@@ -50,6 +50,7 @@ class PaymentNotice(BaseModel):
 class ChannelNotice(PaymentNotice):
     """Internal evidence only. Keep additional fields out of the gateway contract."""
 
+    occurredAt: datetime | None = None
     originalTransactionId: str | None = Field(default=None, min_length=1, max_length=64)
 
 
@@ -142,6 +143,7 @@ async def reverse_locked_order(
 async def accept_payment_notice(notice: PaymentNotice, session_factory) -> dict:
     """Only call after signature verification (or from trusted internal code)."""
     canonical = notice.model_dump(mode="json", exclude_none=True)
+    occurred = canonical.pop("occurredAt", None)
     canonical["amount"] = format(notice.amount, ".2f")
     payload_hash = hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()
     # Receipt commits independently. A settlement rollback must not lose merchant evidence.
@@ -163,6 +165,19 @@ async def accept_payment_notice(notice: PaymentNotice, session_factory) -> dict:
                     PaymentInbox.event_id == notice.eventId,
                 )
             )
+            if occurred and order and notice.provider == "wechatpay":
+                if not notice.occurredAt.tzinfo:
+                    raise APIError(409, "INVALID_CHANNEL_TIME")
+                await session.execute(
+                    text("""INSERT INTO channel_times(reference,refund,order_id,occurred_at)
+                    VALUES(:ref,:refund,:id,:ts) ON CONFLICT DO NOTHING"""),
+                    dict(
+                        ref="wechatpay:" + notice.transactionId,
+                        refund=notice.type == "refunded",
+                        id=order.id,
+                        ts=notice.occurredAt,
+                    ),
+                )
             if inbox:
                 if inbox.payload_hash != payload_hash:
                     raise APIError(409, "PAYMENT_EVENT_CONFLICT")

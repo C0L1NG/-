@@ -118,7 +118,7 @@ export async function proxyAdminGet(
   if (!token)
     return NextResponse.json(
       { code: "UNAUTHORIZED", message: "Admin session is required" },
-      { status: 401 },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
     );
   const base = process.env.ADMIN_API_BASE_URL ?? process.env.AGENT_API_BASE_URL;
   if (!base)

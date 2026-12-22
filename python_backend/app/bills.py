@@ -2,14 +2,15 @@
 
 import csv
 import io
+import json
+import uuid
 from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import select
+from sqlalchemy import text
 
 from .db import begin_read_snapshot
 from .errors import APIError
-from .models import Order, Refund
 
 CST = timezone(timedelta(hours=8))
 
@@ -53,24 +54,24 @@ async def compare(factory, merchant, day):
         raise APIError(502, "INVALID_TRADE_BILL") from None
     start = datetime.combine(day, time.min, CST)
     end = start + timedelta(days=1)
-    orders = select(Order.order_no, Order.payment_reference, Order.total_amount).where(
-        Order.paid_at >= start,
-        Order.paid_at < end,
-        Order.payment_reference.startswith("wechatpay:"),
-    )
-    refunds = (
-        select(Order.order_no, Refund.payment_reference, Refund.total_amount)
-        .join(Refund, Refund.order_id == Order.id)
-        .where(
-            Refund.created_at >= start,
-            Refund.created_at < end,
-            Refund.payment_reference.startswith("wechatpay:"),
-        )
-    )
     async with factory() as db:
         await begin_read_snapshot(db)
-        local = {(False, n, r): v for n, r, v in await db.execute(orders)}
-        local.update({(True, n, r): v for n, r, v in await db.execute(refunds)})
+        rows = await db.execute(
+            text("""
+            WITH local AS (
+                SELECT false AS refund,id,order_no,payment_reference,total_amount,paid_at AS posted FROM orders
+                UNION ALL SELECT true,o.id,o.order_no,r.payment_reference,r.total_amount,r.created_at
+                FROM refunds r JOIN orders o ON o.id=r.order_id)
+            SELECT l.refund,l.order_no,l.payment_reference,l.total_amount,
+                coalesce(c.occurred_at,l.posted) BETWEEN :start AND :end
+                AND coalesce(c.occurred_at,l.posted)<:end AS same_day
+            FROM local l LEFT JOIN channel_times c ON c.reference=l.payment_reference AND c.refund=l.refund AND c.order_id=l.id
+            WHERE l.payment_reference LIKE 'wechatpay:%' AND
+             ((coalesce(c.occurred_at,l.posted)>=:start AND coalesce(c.occurred_at,l.posted)<:end)
+                OR l.payment_reference=ANY(CAST(:refs AS text[])))"""),
+            dict(start=start, end=end, refs=[k[2] for k in remote]),
+        )
+        local = {(refund, no, ref): (amount, same) for refund, no, ref, amount, same in rows}
     differences = []
     for k in sorted(remote.keys() | local.keys()):
         if k not in remote:
@@ -79,15 +80,90 @@ async def compare(factory, merchant, day):
             reason = "REFUND_REVIEW"
         elif k not in local:
             reason = "CHANNEL_ONLY"
-        elif remote[k][0] != local[k]:
+        elif remote[k][0] != local[k][0]:
             reason = "AMOUNT"
+        elif not local[k][1]:
+            reason = "TIME_DIFFERENCE"
         else:
             continue
         differences.append(dict(orderNo=k[1], refund=k[0], reason=reason))
-    return dict(
-        day=day.isoformat(),
-        channelCount=len(remote),
-        localCount=len(local),
-        differenceCount=len(differences),
-        items=differences[:100],
-    )
+    report = uuid.uuid4()
+    async with factory.begin() as db:
+        await db.execute(
+            text("""INSERT INTO bill_reports(id,day,merchant,app_id,channel_count,local_count,differences)
+        VALUES(:id,:day,:merchant,:app,:rc,:lc,CAST(:items AS jsonb))"""),
+            dict(
+                id=report,
+                day=day,
+                merchant=merchant.wx.merchant_id,
+                app=merchant.wx.app_id,
+                rc=len(remote),
+                lc=sum(int(v[1]) for v in local.values()),
+                items=json.dumps(differences),
+            ),
+        )
+    return await read_report(factory, merchant, report, 1)
+
+
+async def read_report(
+    factory, merchant, report, page, identity=None, position=None, stage=None, note=None
+):
+    from .security import verify_write_identity
+
+    async with factory.begin() as db:
+        if stage:
+            await verify_write_identity(db, identity)
+        row = (
+            (
+                await db.execute(
+                    text("SELECT * FROM bill_reports WHERE id=:id AND merchant=:m AND app_id=:a"),
+                    dict(id=report, m=merchant.wx.merchant_id, a=merchant.wx.app_id),
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if not row:
+            raise APIError(404, "REPORT_NOT_FOUND")
+        start = (page - 1) * 100
+        if stage:
+            if (
+                position is None
+                or not start <= position < min(len(row.differences), start + 100)
+                or not note
+                or not note.strip()
+            ):
+                raise APIError(400, "INVALID_BILL_REVIEW")
+            if stage == "verify":
+                prior = await db.scalar(
+                    text(
+                        "SELECT actor FROM bill_reviews WHERE report=:id AND position=:n AND stage='claim'"
+                    ),
+                    dict(id=report, n=position),
+                )
+                if not prior or prior == identity.user_id:
+                    raise APIError(409, "SECOND_REVIEWER_REQUIRED")
+            saved = await db.scalar(
+                text("""INSERT INTO bill_reviews(report,position,stage,actor,note)
+                VALUES(:id,:n,:s,:u,:note) ON CONFLICT DO NOTHING RETURNING actor"""),
+                dict(id=report, n=position, s=stage, u=identity.user_id, note=note),
+            )
+            if not saved:
+                raise APIError(409, "ALREADY_REVIEWED")
+        items = row.differences[start : start + 100]
+        reviews = await db.execute(
+            text("""SELECT position,stage,note FROM bill_reviews
+             WHERE report=:id AND position>=:start AND position<:end"""),
+            dict(id=report, start=start, end=start + 100),
+        )
+        for index, key, value in reviews:
+            items[index - start][key] = value
+        return dict(
+            reportId=str(report),
+            page=page,
+            day=row.day.isoformat(),
+            channelCount=row.channel_count,
+            localCount=row.local_count,
+            differenceCount=len(row.differences),
+            items=items,
+        )

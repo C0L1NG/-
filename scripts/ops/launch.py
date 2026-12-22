@@ -1,18 +1,19 @@
 """Release-only, non-mutating checks. Never dump Compose metadata or HTTP bodies."""
 
+import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import time
+from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import ProxyHandler, Request, build_opener
 from urllib.parse import urlsplit
+from urllib.request import ProxyHandler, Request, build_opener
 
 from fleet import inventory
-from monitor import NoRedirects, collect, save, active_alerts
+from monitor import NoRedirects, active_alerts, collect, save
 from preflight import check_images
-from recovery import run, latest
+from recovery import latest, run
 
 
 def public_checks(tenant, web, api):
@@ -20,6 +21,7 @@ def public_checks(tenant, web, api):
     for origin, path, status in [
         (web, "/login", 200),
         (web, "/api/admin/overview", 401),
+        (web, "/api/agent/overview", 401),
         (api, "/api/agent/overview", 401),
         (api, "/api/admin/overview", 401),
         (api, "/docs", 404),
@@ -47,6 +49,56 @@ def public_checks(tenant, web, api):
                 raise ValueError("login_page")
 
 
+def gate_sql(dc, sql):
+    return run(
+        *dc,
+        "exec",
+        "-T",
+        "database",
+        "psql",
+        "-XAtq",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-U",
+        "postgres",
+        "-d",
+        "commission",
+        "-c",
+        sql,
+    )
+
+
+def runtime_check(container, env):
+    raw = b""
+    if env.get("WECHAT_PAY_CONFIG_FILE"):
+        cfg = (
+            Path(os.environ["FOLIO_TENANT_ROOT"]) / env["TENANT_ID"] / "wechat-pay.json"
+        )
+        from fleet import private
+
+        raw = private(cfg).read_bytes()
+        mounts = [
+            m
+            for m in container["Mounts"]
+            if m["Destination"] == "/run/secrets/wechat_pay"
+        ]
+        if (
+            len(mounts) != 1
+            or mounts[0]["RW"]
+            or Path(mounts[0]["Source"]).resolve() != cfg.resolve()
+        ):
+            raise ValueError("merchant_mount")
+    live = json.loads(
+        run("docker", "exec", container["Id"], "cat", "/tmp/folio-runtime.json")
+    )
+    if live != dict(
+        tenant=env["TENANT_ID"],
+        fingerprint=hashlib.sha256(raw).hexdigest(),
+        automatic=bool(raw and json.loads(raw).get("transfer")),
+    ):
+        raise ValueError("merchant_drift")
+
+
 def running(dc, services):
     for service in ("api", "worker", "web", "database"):
         ids = run(*dc, "ps", "-q", service).splitlines()
@@ -55,6 +107,8 @@ def running(dc, services):
         expected = services[service]
         image = run("docker", "image", "inspect", "-f", "{{.Id}}", expected["image"])
         for container in json.loads(run("docker", "inspect", *ids)):
+            if service == "api":
+                runtime_check(container, expected["environment"])
             actual = dict(item.split("=", 1) for item in container["Config"]["Env"])
             if container["Image"] != image or any(
                 actual.get(k) != v for k, v in expected["environment"].items()
@@ -78,6 +132,14 @@ def recovery_evidence(tenant, state, snapshot):
 
 def gate(tenant, dc, services, state):
     root = Path(os.environ["FOLIO_TENANT_ROOT"])
+    if gate_sql(dc, "SELECT tenant_id FROM tenant_binding WHERE singleton") != tenant:
+        raise ValueError("foreign_database")
+    epoch = gate_sql(
+        dc,
+        "UPDATE payout_gate SET revision=NULL,heartbeat=NULL,first_admin=NULL,second_admin=NULL RETURNING epoch",
+    )
+    if not re.fullmatch("[a-f0-9-]{36}", epoch):
+        raise ValueError("invalid_boot")
     check_images(services, Path("release-images.env"))
     revision = Path("REVISION").read_text().strip()
     if not re.fullmatch("[a-f0-9]{40}", revision):
@@ -122,5 +184,15 @@ def gate(tenant, dc, services, state):
     result = dict(
         tenant=tenant, revision=revision, verifiedAt=int(time.time()), snapshot=snapshot
     )
+    running(dc, services)
+    if (
+        gate_sql(
+            dc,
+            f"UPDATE payout_gate SET revision='{revision}',snapshot='{snapshot}',prepared_at=now(),heartbeat=now() WHERE epoch='{epoch}' RETURNING epoch",
+        )
+        != epoch
+    ):
+        raise ValueError("boot_changed")
+    result["epoch"] = epoch
     save(state / "readiness", result)
     print(json.dumps(result))

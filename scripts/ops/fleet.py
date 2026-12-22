@@ -215,12 +215,24 @@ if __name__ == "__main__":
         setup.add_argument("--" + kind, required=True)
         setup.add_argument("--" + kind + "-port", type=int, required=True)
     commands.add_parser("check")
+    commands.add_parser("app-registry")
     args = parser.parse_args()
     try:
         if args.action == "init":
             initialize(
                 args.root, args.name, args.web, args.api, args.web_port, args.api_port
             )
+        elif args.action == "app-registry":
+            public = {}
+            for name, (services, _, _) in inventory(args.root).items():
+                api = services["api"]["environment"]
+                public[name] = dict(
+                    api=api["API_ORIGIN"],
+                    web=services["web"]["environment"]["WEB_ORIGIN"],
+                    agent=api["WECHAT_APP_ID"],
+                    admin=api["ADMIN_WECHAT_APP_ID"],
+                )
+            print(json.dumps(public))
         else:
             print(f"Verified {len(inventory(args.root))} tenant configurations")
     except Exception as exc:

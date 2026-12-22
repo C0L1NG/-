@@ -14,14 +14,15 @@ QUERY = """
 SELECT json_build_object(
  'database_tenant',(SELECT tenant_id FROM tenant_binding WHERE singleton),
  'channel_reviews',(SELECT count(*) FROM checkout_intents WHERE channel_state='REVIEW' OR (channel_state='PENDING' AND next_check<now()-interval '5 minutes')),
- 'transfers_stuck',(SELECT count(*) FROM transfer_jobs WHERE state='blocked' OR (state='unknown' AND attempts>=3) OR (state NOT IN ('success','failed') AND next_check<now()-interval '5 minutes')),
+ 'transfer_identity_mismatch',(SELECT count(*) FROM transfer_jobs WHERE block_reason IN ('MERCHANT_MISMATCH','EVIDENCE_CONFLICT')),
+ 'transfers_stuck',(SELECT count(*) FROM transfer_jobs WHERE (state='blocked' AND coalesce(block_reason,'') NOT IN ('GATE_CLOSED','REAPPROVAL_REQUIRED')) OR (state='unknown' AND attempts>=3) OR (state NOT IN ('success','failed') AND next_check<now()-interval '5 minutes')),
  'risk_blocks',(SELECT count(*) FROM operator_audit WHERE created_at>now()-interval '5 minutes' AND code LIKE 'RISK_%'),
  'overdue_receipts', (SELECT count(*) FROM payment_inbox WHERE status <> 'processed' AND created_at < now()-interval '5 minutes'),
  'exhausted_receipts', (SELECT count(*) FROM payment_inbox WHERE status <> 'processed' AND attempts>=20),
  'refund_holds', (SELECT count(*) FROM orders WHERE refund_pending AND updated_at < now()-interval '5 minutes'),
  'payment_mismatch', (SELECT count(*) FROM payment_inbox WHERE status='failed' AND last_error IN ('REFUND_PAYMENT_MISMATCH','PAYMENT_AMOUNT_MISMATCH')),
  'open_cases', (SELECT count(*) FROM reconciliation_cases WHERE status <> 'resolved'),
- 'processing_stalled', (SELECT count(*) FROM withdrawals WHERE status='processing' AND updated_at<now()-interval '30 minutes'),
+ 'processing_stalled', (SELECT count(*) FROM withdrawals WHERE status='processing' AND NOT EXISTS(SELECT FROM transfer_jobs j WHERE j.withdrawal_id=withdrawals.id AND j.state='blocked' AND j.block_reason IN ('GATE_CLOSED','REAPPROVAL_REQUIRED')) AND updated_at<now()-interval '30 minutes'),
  'unsettled_orders', (SELECT count(*) FROM orders WHERE payment_status='paid' AND settlement_status='pending' AND paid_at<now()-interval '5 minutes'),
  'worker_failures', (SELECT 2-count(*) FROM worker_health WHERE last_error IS NULL AND
  ((name='payment-recovery' AND last_success_at > now()-interval '90 seconds') OR

@@ -10,11 +10,12 @@ parser.add_argument("--agent-appid", required=True)
 parser.add_argument("--admin-appid", required=True)
 parser.add_argument("--api-url", required=True)
 parser.add_argument("--web-url", required=True)
-parser.add_argument("--tenant-id", default="")
+parser.add_argument("--tenant-id", required=True)
+parser.add_argument("--registry", type=Path, required=True)
 args = parser.parse_args()
-if args.agent_appid == args.admin_appid:
+if args.agent_appid.lower() == args.admin_appid.lower():
     parser.error("Agent and admin applications must be distinct")
-if args.tenant_id and not re.fullmatch(r"[a-z][a-z0-9-]{1,47}", args.tenant_id):
+if not re.fullmatch(r"[a-z][a-z0-9-]{1,47}", args.tenant_id):
     parser.error("Invalid tenant id")
 if args.tenant_id and args.api_url.rstrip("/") == args.web_url.rstrip("/"):
     parser.error("Use separate API and Web hosts")
@@ -24,6 +25,14 @@ for origin in [args.api_url, args.web_url]:
 for appid in (args.agent_appid, args.admin_appid):
     if not re.fullmatch("wx[a-fA-F0-9]{16}", appid):
         parser.error("AppIDs must be WeChat wx identifiers")
+expected = json.loads(args.registry.read_text()).get(args.tenant_id)
+if expected != dict(
+    api=args.api_url.rstrip("/"),
+    web=args.web_url.rstrip("/"),
+    agent=args.agent_appid,
+    admin=args.admin_appid,
+):
+    parser.error("Build targets do not match the registered tenant")
 root = Path(__file__).resolve().parents[1]
 for folder, appid in [
     ("miniprogram", args.agent_appid),

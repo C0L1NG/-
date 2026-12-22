@@ -1,6 +1,6 @@
 """Shared guards for new disbursements. Channel results must still be recordable."""
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, text
 
 from ...errors import APIError
 from ...models import DestinationHold, Order, PayoutControl, User
@@ -28,6 +28,14 @@ async def destination_block(session, owner, scope, withdrawal_id=None, *, lock=F
         return "PAYOUT_SUSPENDED"
     control = await session.get(PayoutControl, owner)
     if control and control.paused:
+        return "PAYOUT_SUSPENDED"
+    if await session.scalar(
+        text("""SELECT EXISTS (
+        SELECT FROM reconciliation_cases c JOIN withdrawals w
+        ON c.detail='Withdrawal '||w.id::text||': transfer evidence mismatch'
+        WHERE c.status<>'resolved' AND w.user_id=:owner AND w.account_scope=:scope)"""),
+        dict(owner=owner, scope=scope),
+    ):
         return "PAYOUT_SUSPENDED"
     if withdrawal_id and await session.get(DestinationHold, withdrawal_id):
         return "LEGACY_DESTINATION_REVIEW"

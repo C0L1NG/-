@@ -472,6 +472,7 @@ export type PayoutReviewDetails = {
   reviewedOnce?: boolean;
   automatic?: boolean;
   transferState?: string | null;
+  transferBlock?: string | null;
   canStart: boolean;
   canRecordOutcome: boolean;
   canReject: boolean;

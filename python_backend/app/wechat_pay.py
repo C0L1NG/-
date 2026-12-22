@@ -47,7 +47,7 @@ class WechatPay:
     @classmethod
     def load(cls, path):
         try:
-            config = json.loads(Path(path).read_bytes())
+            config = path if isinstance(path, dict) else json.loads(Path(path).read_bytes())
             key = serialization.load_pem_public_key(config["public_key_pem"].encode())
             secret = config["api_v3_key"].encode("ascii")
             if (
@@ -134,6 +134,7 @@ class WechatPay:
                 total,
                 dict(
                     payer=data.get("payer", {}).get("openid"),
+                    occurredAt=data.get("success_time"),
                     provider="wechatpay",
                     eventId=identifier(body["id"], 64),
                     transactionId=transaction if paid else identifier(data["refund_id"]),

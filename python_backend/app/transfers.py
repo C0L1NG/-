@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 
+from .domains.transfer import gate
 from .domains.withdrawal.eligibility import destination_block, wallet_block
 from .domains.withdrawal.evidence import require_consistent
 from .errors import APIError
@@ -24,21 +25,7 @@ PATH = "/v3/fund-app/mch-transfer/transfer-bills"
 
 
 async def eligible(db, item, dest, merchant):
-    review = await db.get(PayoutReview, item.id)
-    if not review or item.claimed_by == review.reviewer_id or item.version != review.version + 1:
-        return False
-    admins = await db.scalars(
-        select(User.id)
-        .where(
-            User.id.in_([item.claimed_by, review.reviewer_id]),
-            User.is_active.is_(True),
-            User.role == UserRole.ADMIN,
-        )
-        .with_for_update(read=True)
-    )
-    if len(admins.all()) != 2 or await destination_block(
-        db, item.user_id, "agent", item.id, lock=True
-    ):
+    if await destination_block(db, item.user_id, "agent", item.id, lock=True):
         return False
     user = await db.get(User, item.user_id)
     if (
@@ -60,8 +47,9 @@ async def eligible(db, item, dest, merchant):
 
 async def advance_transfer(factory, merchant):
     async with factory.begin() as db:
-        job = await db.scalar(
-            select(TransferJob)
+        item = await db.scalar(
+            select(Withdrawal)
+            .join(TransferJob, TransferJob.withdrawal_id == Withdrawal.id)
             .where(
                 TransferJob.next_check <= func.now(),
                 TransferJob.state != "success",
@@ -69,23 +57,72 @@ async def advance_transfer(factory, merchant):
             )
             .order_by(TransferJob.next_check)
             .limit(1)
-            .with_for_update(skip_locked=True)
+            .with_for_update(of=Withdrawal, skip_locked=True)
         )
-        if not job:
+        if not item:
             return False
+        job = await db.get(TransferJob, item.id, with_for_update=True)
+        if not job or job.state in ("success", "failed"):
+            return True
         now = datetime.now(timezone.utc)
         job.next_check = now + timedelta(seconds=min(300, 20 + job.attempts * 5))
         if (job.merchant, job.app_id) != (merchant.wx.merchant_id, merchant.wx.app_id):
+            job.block_reason = "MERCHANT_MISMATCH"
             return True
-        item = await db.get(Withdrawal, job.withdrawal_id, with_for_update=True)
         dest = await db.get(PayoutAccount, item.account_id, with_for_update={"read": True})
         if item.status != "processing" or item.account_scope != "agent":
             raise APIError(409, "TRANSFER_STATE_CHANGED")
         dispatch = job.state in ("queued", "blocked")
         if dispatch:
-            if not await eligible(db, item, dest, merchant):
-                job.state = "blocked"
+            job.state = "blocked"
+            if job.attempts or job.bill_no or job.package:
+                job.block_reason = "EVIDENCE_CONFLICT"
                 return True
+            if job.block_reason == "REAPPROVAL_REQUIRED":
+                return True
+            original = await db.get(PayoutReview, item.id)
+            proof = await gate.instruction(db, item.id)
+            if (
+                not original
+                or not proof
+                or proof.version != item.version
+                or (proof.amount, proof.account_id, proof.merchant, proof.app_id, proof.claimant)
+                != (item.amount, item.account_id, job.merchant, job.app_id, item.claimed_by)
+                or not proof.reviewer
+                or proof.reviewer == proof.claimant
+                or (
+                    proof.version == 1
+                    and (original.reviewer_id != proof.reviewer or original.version != 0)
+                )
+            ):
+                job.block_reason = "EVIDENCE_CONFLICT"
+                return True
+            ids = await db.execute(
+                select(User.id, User.__table__.c.approval_version)
+                .where(
+                    User.id.in_([proof.claimant, proof.reviewer]),
+                    User.is_active.is_(True),
+                    User.role == UserRole.ADMIN,
+                )
+                .order_by(User.id)
+                .with_for_update(read=True)
+            )
+            current = await gate.state(db, " FOR SHARE")
+            if (
+                dict(ids.all())
+                != {proof.reviewer: proof.reviewer_version, proof.claimant: proof.claimant_version}
+                or proof.epoch != current.epoch
+                or proof.fingerprint != current.fingerprint
+            ):
+                job.block_reason = "REAPPROVAL_REQUIRED"
+                return True
+            if not await gate.permitted(db, merchant, current):
+                job.block_reason = "GATE_CLOSED"
+                return True
+            if not await eligible(db, item, dest, merchant):
+                job.block_reason = "ACCOUNT_HELD"
+                return True
+            job.block_reason = None
             job.state = "unknown"
             db.add(
                 OperatorAudit(

@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlalchemy import func, select, text
 
 from .controls import risk_check
+from .domains.transfer.gate import record
 from .domains.withdrawal.eligibility import (
     assert_no_pending_refund,
     require_destination,
@@ -250,6 +251,15 @@ async def review_withdrawal(
                                 app_id=merchant.wx.app_id,
                             )
                         )
+                if protected:
+                    await record(
+                        session,
+                        item,
+                        review.reviewer_id,
+                        admin_id,
+                        merchant if confirm_automatic else None,
+                        item.version + 1,
+                    )
                 item.claimed_by = admin_id
             if action == "confirm" and item.status != "processing":
                 raise APIError(409, "VERIFIED_TRANSFER_REFERENCE_REQUIRED")

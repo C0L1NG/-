@@ -604,6 +604,47 @@ export function AdminTreasury({
                     : "初审通过，需另一位管理员复核。"}
                 </p>
               )}
+            {isInFlight &&
+              details.transferBlock === "REAPPROVAL_REQUIRED" &&
+              selected && (
+                <button
+                  disabled={!!busy}
+                  className="rounded-full bg-[var(--console-raised)] p-3"
+                  onClick={async () => {
+                    const reason = window.prompt(
+                      locale === "en"
+                        ? "Reapprove an unsent transfer. A second approval may send real funds. Enter the reason."
+                        : "重新审批未发送的转账，第二人确认后可能真实出款。请填写原因（至少五字）",
+                    );
+                    if (!reason || reason.trim().length < 5) return;
+                    setBusy(selected.id);
+                    try {
+                      const result = await apiPost<{ completed: boolean }>(
+                        `/api/admin/withdrawals/${selected.id}/reapprove`,
+                        { expectedVersion: details.version, reason },
+                      );
+                      window.alert(
+                        result.completed
+                          ? locale === "en"
+                            ? "Queued"
+                            : "已重新排队"
+                          : locale === "en"
+                            ? "Another operator must confirm"
+                            : "需另一名管理员复核",
+                      );
+                      await viewDetails(selected);
+                    } catch {
+                      setDetailError("操作失败，请刷新后重试");
+                    } finally {
+                      setBusy("");
+                    }
+                  }}
+                >
+                  {locale === "en"
+                    ? "Review unsent transfer"
+                    : "重新审批未发送的转账"}
+                </button>
+              )}
             {isInFlight && details.automatic && (
               <p className="text-sm text-[var(--positive)]">
                 {details.transferState
@@ -806,12 +847,27 @@ type AuditRow = {
   target: string | null;
   createdAt: string;
 };
+type DispatchStatus = {
+  epoch: string;
+  ready: boolean;
+  enabled: boolean;
+  firstApproved: boolean;
+  revision: string | null;
+};
 type Statement = {
+  page: number;
+  reportId: string;
   day: string;
   channelCount: number;
   localCount: number;
   differenceCount: number;
-  items: { orderNo: string; reason: string; refund: boolean }[];
+  items: {
+    orderNo: string;
+    reason: string;
+    refund: boolean;
+    claim?: string;
+    verify?: string;
+  }[];
 };
 function CommerceChecks() {
   const { locale } = useWorkspaceLanguage();
@@ -868,12 +924,66 @@ function CommerceChecks() {
       setBusy(false);
     }
   }
-  async function compare() {
+  const [gate, setGate] = useState<DispatchStatus>();
+  async function dispatch(action: string) {
+    if (
+      action !== "status" &&
+      !window.confirm(
+        action === "pause"
+          ? en
+            ? "Pause new transfers and invalidate readiness?"
+            : "暂停新转账并撤销当前验收？"
+          : en
+            ? "Authorize real transfers for this release?"
+            : "确认授权此版本的真实自动出款？",
+      )
+    )
+      return;
     setBusy(true);
     setError(false);
-    setBill(undefined);
     try {
-      setBill(await apiPost<Statement>("/api/admin/channel-bill", { day }));
+      setGate(
+        await apiPost<DispatchStatus>("/api/admin/dispatch", {
+          action,
+          epoch: gate?.epoch,
+        }),
+      );
+    } catch {
+      setError(true);
+      setGate(undefined);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function compare(
+    next?: number,
+    index?: number,
+    stage?: string,
+    resume = false,
+  ) {
+    const note = stage
+      ? window.prompt(en ? "Review evidence" : "请输入处理依据")
+      : undefined;
+    if (stage && !note?.trim()) return;
+    setBusy(true);
+    setError(false);
+
+    try {
+      setBill(
+        await apiPost<Statement>(
+          "/api/admin/channel-bill",
+          next && bill
+            ? {
+                day: bill.day,
+                reportId: bill.reportId,
+                page: next,
+                position: index,
+                stage,
+                note,
+              }
+            : { day, resume },
+        ),
+      );
     } catch {
       setError(true);
     } finally {
@@ -889,6 +999,51 @@ function CommerceChecks() {
           ? "Operator activity and WeChat reconciliation"
           : "操作审计与微信对账"}
       </summary>
+      <div className="flex flex-wrap gap-2">
+        <button
+          className={button}
+          disabled={busy}
+          onClick={() => dispatch("status")}
+        >
+          {en ? "Check dispatch" : "查看出款状态"}
+        </button>
+        <button
+          className={button}
+          disabled={busy}
+          onClick={() => dispatch("pause")}
+        >
+          {en ? "Pause transfers" : "紧急停付"}
+        </button>
+        {gate && (
+          <span>
+            {gate.revision?.slice(0, 8)} ·{" "}
+            {gate.enabled
+              ? en
+                ? "Enabled"
+                : "已放行"
+              : gate.ready
+                ? gate.firstApproved
+                  ? en
+                    ? "Awaiting second approval"
+                    : "待复核"
+                  : en
+                    ? "Awaiting approval"
+                    : "待初审"
+                : en
+                  ? "Paused"
+                  : "已暂停"}
+          </span>
+        )}
+        {gate?.ready && !gate.enabled && (
+          <button
+            className={button}
+            disabled={busy}
+            onClick={() => dispatch("approve")}
+          >
+            {en ? "Approve dispatch" : "审批放行"}
+          </button>
+        )}
+      </div>
       <div className="flex flex-wrap gap-2">
         <button
           className={button}
@@ -953,7 +1108,18 @@ function CommerceChecks() {
             }}
           />
         </label>
-        <button className={button} disabled={busy || !day} onClick={compare}>
+        <button
+          className={button}
+          disabled={busy || !day}
+          onClick={() => compare(undefined, undefined, undefined, true)}
+        >
+          {en ? "Open last report" : "打开最近报告"}
+        </button>
+        <button
+          className={button}
+          disabled={busy || !day}
+          onClick={() => compare()}
+        >
           {en ? "Check WeChat statement" : "核对微信日账单"}
         </button>
       </div>
@@ -990,14 +1156,43 @@ function CommerceChecks() {
           <p>
             {bill.day} · {en ? "Channel" : "渠道"} {bill.channelCount} ·{" "}
             {en ? "Local" : "本地"} {bill.localCount} ·{" "}
-            {en ? "Differences (first 100 shown)" : "差异（展示前 100 笔）"}{" "}
-            {bill.differenceCount}
+            {en ? "Differences" : "差异"} {bill.differenceCount}
           </p>
+          <button
+            className={button}
+            disabled={busy || bill.page <= 1}
+            onClick={() => compare(bill.page - 1)}
+          >
+            {en ? "Previous" : "上一页"}
+          </button>{" "}
+          {bill.page}{" "}
+          <button
+            className={button}
+            disabled={busy || bill.page * 100 >= bill.differenceCount}
+            onClick={() => compare(bill.page + 1)}
+          >
+            {en ? "Next" : "下一页"}
+          </button>
           {bill.items.map((r, i) => (
             <div key={i} className="break-all py-2 font-mono">
               {r.orderNo} ·{" "}
               {r.refund ? (en ? "Refund" : "退款") : en ? "Payment" : "支付"} ·{" "}
-              {r.reason}
+              {r.reason} {r.claim} {r.verify}
+              {!r.verify && (
+                <button
+                  className={button}
+                  disabled={busy}
+                  onClick={() =>
+                    compare(
+                      bill.page,
+                      (bill.page - 1) * 100 + i,
+                      r.claim ? "verify" : "claim",
+                    )
+                  }
+                >
+                  {r.claim ? (en ? "Verify" : "复核") : en ? "Claim" : "认领"}
+                </button>
+              )}
             </div>
           ))}
         </div>

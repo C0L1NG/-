@@ -100,7 +100,8 @@ pnpm --dir showcase-site build
 ## 微信工程配置
 
 ```bash
-python3 scripts/configure-miniprogram.py \
+python3 scripts/ops/fleet.py app-registry > tenants.json
+python3 scripts/configure-miniprogram.py --registry tenants.json --tenant-id shop-a \
   --agent-appid wx0123456789abcdef --admin-appid wxabcdef0123456789 \
   --api-url https://api.example.com --web-url https://console.example.com
 ```

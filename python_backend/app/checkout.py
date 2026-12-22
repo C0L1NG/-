@@ -61,6 +61,13 @@ def resolve(token, settings):
         raise APIError(401, "CHECKOUT_EXPIRED") from None
 
 
+def payable(intent):
+    return not intent or (
+        intent.channel_state in ("PENDING", "NOTPAY")
+        and intent.created_at >= datetime.now(timezone.utc) - timedelta(minutes=15)
+    )
+
+
 async def prepare(factory, merchant, order_id, openid):
     async with factory.begin() as db:
         order = await db.get(Order, order_id, with_for_update=True)
@@ -81,7 +88,7 @@ async def prepare(factory, merchant, order_id, openid):
         if intent:
             if intent.payer_hash != buyer_hash(openid):
                 raise APIError(409, "CHECKOUT_ALREADY_BOUND")
-            if intent.created_at < datetime.now(timezone.utc) - timedelta(minutes=15):
+            if not payable(intent):
                 raise APIError(409, "CHECKOUT_EXPIRED")
             if intent.prepay_id:
                 return merchant.cashier(intent.prepay_id)
@@ -112,7 +119,15 @@ async def prepare(factory, merchant, order_id, openid):
     except ValueError:
         raise APIError(502, "INVALID_PREPAY_ID") from None
     async with factory.begin() as db:
+        order = await db.get(Order, order_id, with_for_update=True)
         current = await db.get(CheckoutIntent, order.id, with_for_update=True)
+        if (
+            not current
+            or not payable(current)
+            or order.payment_status != PaymentStatus.PENDING
+            or order.refund_pending
+        ):
+            raise APIError(409, "ORDER_NOT_PAYABLE")
         current.prepay_id = prepay
     return merchant.cashier(prepay)
 
@@ -152,6 +167,7 @@ async def reconcile_order(factory, merchant, order_id):
             await accept_payment_notice(
                 ChannelNotice(
                     orderId=order.id,
+                    occurredAt=data.get("success_time"),
                     provider="wechatpay",
                     transactionId=tx,
                     eventId="query-" + tx,
@@ -223,5 +239,4 @@ async def supervise(factory, merchant):
 
     async with asyncio.TaskGroup() as tasks:
         tasks.create_task(cycle(check_due_order))
-        if merchant.transfer:
-            tasks.create_task(cycle(advance_transfer))
+        tasks.create_task(cycle(advance_transfer))

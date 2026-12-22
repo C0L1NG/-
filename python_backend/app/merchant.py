@@ -66,10 +66,11 @@ class Merchant:
         )
 
     @classmethod
-    def load(cls, settings, wx):
+    def load(cls, settings, wx, config=None):
         if not wx:
             return None
-        config = json.loads(Path(settings.wechat_pay_config_file).read_bytes())
+        if config is None:
+            config = json.loads(Path(settings.wechat_pay_config_file).read_bytes())
         if settings.tenant_id and (
             config.get("tenant_id") != settings.tenant_id
             or config.get("app_id") != settings.wechat_app_id
@@ -88,7 +89,9 @@ class Merchant:
             config.get("transfer") and not settings.protected
         ):
             raise ValueError("Merchant requires matching agent app and dual control for payouts")
-        return cls(wx, config)
+        result = cls(wx, config)
+        result.config_path = settings.wechat_pay_config_file
+        return result
 
     def sign(self, *parts):
         value = ("\n".join(parts) + "\n").encode()

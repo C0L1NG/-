@@ -374,6 +374,7 @@ class PayoutReviewDetails(PayoutDetails):
     reviewedOnce: bool = False
     automatic: bool = False
     transferState: str | None = None
+    transferBlock: str | None = None
     canStart: bool
     canRecordOutcome: bool
     canReject: bool

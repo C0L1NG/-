@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-function client(role) {
+function client(role, TENANT_ID) {
   const storage = {
     [`${role}_access_token`]: "old",
     admin_login_method: "wechat",
@@ -15,7 +15,7 @@ function client(role) {
   const app = { globalData: { authenticated: true } };
   const context = {
     module: { exports: {} },
-    require: () => ({ API_BASE_URL: "https://test" }),
+    require: () => ({ API_BASE_URL: "https://test", TENANT_ID }),
     getApp: () => app,
     Promise,
     wx: {
@@ -50,29 +50,30 @@ function client(role) {
   return { api, storage, pending, finish, app, launches };
 }
 for (const role of ["agent", "admin"]) {
-  test(`${role}: logout blocks a late renewal token and request replay`, async () => {
-    const { api, storage, pending, finish } = client(role);
-    const outcome = api.request(`/api/${role}/overview`).then(
-      () => "resolved",
-      (e) => e.code || e.statusCode,
-    );
-    finish("/overview", {}, 401);
-    await tick();
-    assert.ok(pending.some((item) => item.url.includes("login")));
-    const logout = api.logout();
-    finish("/logout");
-    await logout;
-    finish(role === "agent" ? "/login" : "/admin-login", {
-      accessToken: "late",
+  if (role === "agent")
+    test(`${role}: logout blocks a late renewal token and request replay`, async () => {
+      const { api, storage, pending, finish } = client(role);
+      const outcome = api.request(`/api/${role}/overview`).then(
+        () => "resolved",
+        (e) => e.code || e.statusCode,
+      );
+      finish("/overview", {}, 401);
+      await tick();
+      assert.ok(pending.some((item) => item.url.includes("login")));
+      const logout = api.logout();
+      finish("/logout");
+      await logout;
+      finish(role === "agent" ? "/login" : "/admin-login", {
+        accessToken: "late",
+      });
+      assert.equal(await outcome, "SESSION_CANCELLED");
+      assert.equal(storage[`${role}_access_token`], undefined);
+      if (role === "admin") assert.equal(storage.admin_login_method, undefined);
+      assert.equal(pending.length, 0);
+      await assert.rejects(api.request(`/api/${role}/overview`), {
+        code: "SESSION_CANCELLED",
+      });
     });
-    assert.equal(await outcome, "SESSION_CANCELLED");
-    assert.equal(storage[`${role}_access_token`], undefined);
-    if (role === "admin") assert.equal(storage.admin_login_method, undefined);
-    assert.equal(pending.length, 0);
-    await assert.rejects(api.request(`/api/${role}/overview`), {
-      code: "SESSION_CANCELLED",
-    });
-  });
   test(`${role}: a 401 arriving after logout cannot start renewal`, async () => {
     const { api, pending, finish } = client(role);
     const outcome = api
@@ -217,11 +218,7 @@ test("admin: permission loss, expired password login and rejected WeChat renewal
       .request("/api/admin/overview")
       .catch((e) => e.statusCode);
     finish("/overview", {}, status);
-    if (method === "wechat" && status === 401) {
-      await tick();
-      finish("/admin-login", { code: "ADMIN_WECHAT_IDENTITY_NOT_LINKED" }, 403);
-    }
-    assert.equal(await outcome, method === "password" ? 401 : 403);
+    assert.equal(await outcome, status);
     assert.equal(storage.admin_access_token, undefined);
     assert.equal(storage.admin_login_method, undefined);
     assert.deepEqual(launches, ["/pages/login/index"]);
@@ -234,4 +231,34 @@ test("admin: logout immediately closes financial pages even if server revocation
   assert.deepEqual(launches, ["/pages/login/index"]);
   finish("/logout");
   await pending;
+});
+
+for (const role of ["agent", "admin"])
+  test(
+    role + ": reject an unexpected tenant before storing a session",
+    async () => {
+      const { api, storage, pending } = client(role, "alpha");
+      const outcome = api.login().catch((e) => e.statusCode);
+      await tick();
+      const item = pending.shift();
+      assert.equal(item.header["X-Folio-Tenant"], "alpha");
+      item.success({
+        statusCode: 200,
+        data: { accessToken: "wrong" },
+        header: { "x-folio-tenant": "bravo" },
+      });
+      assert.equal(await outcome, 403);
+      assert.notEqual(storage[role + "_access_token"], "wrong");
+    },
+  );
+test("admin: concurrent expired writes never renew or replay without MFA", async () => {
+  const { api, pending, launches, finish } = client("admin");
+  const calls = [1, 2].map(() =>
+    api.request("/review", { method: "POST" }).catch((e) => e.statusCode),
+  );
+  finish("/review", {}, 401);
+  finish("/review", {}, 401);
+  assert.deepEqual(await Promise.all(calls), [401, 401]);
+  assert.equal(pending.length, 0);
+  assert.equal(launches.length, 1);
 });

@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 
 export function proxy(request: NextRequest) {
   const tenant = process.env.TENANT_ID;
-  if (!tenant) return NextResponse.next();
+  const response = NextResponse.next();
+  if (request.nextUrl.pathname.startsWith("/api/"))
+    response.headers.set("Cache-Control", "no-store");
+  if (!tenant) return response;
   const host = request.headers.get("host")?.toLowerCase();
   const origin = process.env.WEB_ORIGIN;
   const health =
@@ -21,7 +24,6 @@ export function proxy(request: NextRequest) {
       headers: { "Cache-Control": "no-store" },
     });
   }
-  const response = NextResponse.next();
   response.headers.set("X-Folio-Tenant", tenant);
   return response;
 }

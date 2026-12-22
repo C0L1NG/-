@@ -18,6 +18,11 @@ async function compile() {
   if (projects[0][1] === projects[1][1])
     throw new Error("Use separate WeChat AppIDs for agent and admin");
 
+  const a = require("../miniprogram/config"),
+    b = require("../admin_miniprogram/config");
+  for (const key of ["TENANT_ID", "WEB_BASE_URL", "API_BASE_URL"])
+    if (!a[key] || a[key] !== b[key] || a[key].includes("example.com"))
+      throw new Error("Invalid tenant build");
   const ci = require("miniprogram-ci");
   const directory = await mkdtemp(join(tmpdir(), "commission-wechat-"));
   try {
@@ -28,6 +33,8 @@ async function compile() {
       });
       const configPath = join(projectPath, "project.config.json");
       const config = JSON.parse(await readFile(configPath, "utf8"));
+      if (config.appid !== appid)
+        throw new Error("AppID differs from configured tenant");
       await writeFile(configPath, JSON.stringify({ ...config, appid }));
       const privateKeyPath = join(directory, `${folder}.key`);
       await writeFile(privateKeyPath, key, { mode: 0o600 });

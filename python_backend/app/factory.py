@@ -1,9 +1,11 @@
 import asyncio
+import json
 import logging
 import re
 import time
 import uuid
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, Request
@@ -19,6 +21,7 @@ from .config import Settings
 from .controls import audit_request, mfa_keys
 from .db import make_session_factory
 from .diagnostics import safe_trace
+from .domains.transfer.gate import publish_boot
 from .errors import APIError, api_error_handler
 from .merchant import Merchant
 from .rate_limits import check_login_limit
@@ -55,6 +58,7 @@ def create_app(
     async def lifespan(_app: FastAPI):
         await verify_startup(session_factory, settings.tenant_id, settings.production)
         merchant = _app.state.merchant
+        await publish_boot(session_factory, settings, raw_config, merchant)
         task = asyncio.create_task(supervise(session_factory, merchant)) if merchant else None
         try:
             yield
@@ -90,10 +94,17 @@ def create_app(
     app.state.mfa = mfa_keys(settings.admin_mfa_json)
     if settings.production and len(app.state.mfa) < 2:
         raise ValueError("Production requires at least two distinct admin MFA enrolments")
-    app.state.wechat_pay = (
-        WechatPay.load(settings.wechat_pay_config_file) if settings.wechat_pay_config_file else None
-    )
-    app.state.merchant = Merchant.load(settings, app.state.wechat_pay)
+    try:
+        raw_config = (
+            Path(settings.wechat_pay_config_file).read_bytes()
+            if settings.wechat_pay_config_file
+            else b""
+        )
+        config = json.loads(raw_config) if settings.wechat_pay_config_file else None
+    except (OSError, ValueError):
+        raise ValueError("Invalid merchant file") from None
+    app.state.wechat_pay = WechatPay.load(config) if config is not None else None
+    app.state.merchant = Merchant.load(settings, app.state.wechat_pay, config)
     app.state.session_factory = session_factory
     app.state.wechat = wechat
     app.state.admin_wechat = admin_wechat

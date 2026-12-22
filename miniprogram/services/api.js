@@ -1,3 +1,9 @@
+const matchesTenant = (headers = {}) =>
+  !TENANT_ID ||
+  Object.entries(headers)
+    .filter(([name]) => name.toLowerCase() === "x-folio-tenant")
+    .map(([, value]) => value)
+    .join(",") === TENANT_ID;
 const { API_BASE_URL, TENANT_ID } = require("../config");
 const messages = {
   INSUFFICIENT_BALANCE: "可用余额不足，或仍有退款待处理。",
@@ -44,19 +50,23 @@ function send(path, options = {}) {
         Authorization: `Bearer ${options.token ?? (wx.getStorageSync("agent_access_token") || "")}`,
         "Content-Type": "application/json",
       },
-      success: ({ statusCode, data }) =>
-        statusCode >= 200 && statusCode < 300
-          ? resolve(data)
-          : reject(
-              Object.assign(
-                new Error(
-                  messages[data?.code] ||
-                    data?.message ||
-                    "请求未能完成，请稍后重试。",
+      success: ({ statusCode, data, header }) =>
+        !matchesTenant(header)
+          ? reject(
+              Object.assign(new Error("TENANT_MISMATCH"), { statusCode: 403 }),
+            )
+          : statusCode >= 200 && statusCode < 300
+            ? resolve(data)
+            : reject(
+                Object.assign(
+                  new Error(
+                    messages[data?.code] ||
+                      data?.message ||
+                      "请求未能完成，请稍后重试。",
+                  ),
+                  { statusCode, data },
                 ),
-                { statusCode, data },
               ),
-            ),
       fail: ({ errMsg = "" } = {}) =>
         reject(
           Object.assign(new Error("请求未能完成，请稍后重试。"), {

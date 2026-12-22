@@ -397,7 +397,8 @@ async def payout_details(
                 "automatic": bool(
                     job
                     or (
-                        protected
+                        item.status == "pending"
+                        and protected
                         and request.app.state.merchant
                         and request.app.state.merchant.transfer
                         and item.account_scope == "agent"
@@ -405,6 +406,7 @@ async def payout_details(
                     )
                 ),
                 "transferState": job.state if job else None,
+                "transferBlock": job.block_reason if job else None,
                 "canRecordOutcome": can_record,
                 "canReject": can_reject,
                 "canAddEvidence": not consistent,

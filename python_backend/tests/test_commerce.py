@@ -152,7 +152,8 @@ async def test_checkout_bound_customer_and_verified_recovery(postgres):
 
 
 @pytest.mark.parametrize("end", ["SUCCESS", "FAIL", "CANCELLED"])
-async def test_auto_payout_two_people_transfer_identity_and_timeout(postgres, end):
+async def test_auto_payout_two_people_transfer_identity_and_timeout(postgres, end, monkeypatch):
+    monkeypatch.setattr("app.transfers.gate.permitted", AsyncMock(return_value=True))
     seller, parent, o = await seed(postgres, True)
     one, two = await admins(postgres)
     await accept(postgres, notice(o))

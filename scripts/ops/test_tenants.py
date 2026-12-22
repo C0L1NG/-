@@ -136,3 +136,109 @@ class Boundaries(unittest.TestCase):
                 launch.public_checks(
                     "wrong", "https://web.invalid", "https://api.invalid"
                 )
+
+    def test_repository_is_pinned_before_stream(self):
+        import manage
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create(root, "alpha", 5001)
+            create(root, "bravo", 5011)
+            state = root / "state" / "alpha"
+            state.mkdir(parents=True)
+            with (
+                patch.dict(
+                    os.environ,
+                    FOLIO_TENANT_ROOT=tmp,
+                    RESTIC_ENV_FILE=str(root / "bravo/restic.env"),
+                ),
+                patch.object(manage, "run") as run,
+            ):
+                with self.assertRaises(ValueError):
+                    manage.repository_guard("alpha", state, "backup")
+                run.assert_not_called()
+                os.environ["RESTIC_ENV_FILE"] = str(root / "alpha/restic.env")
+                run.return_value = json.dumps({"id": "a" * 64})
+                manage.repository_guard("alpha", state, "init")
+                manage.repository_guard("alpha", state, "backup")
+                run.return_value = json.dumps({"id": "b" * 64})
+                with self.assertRaises(ValueError):
+                    manage.repository_guard("alpha", state, "restore-check")
+
+    def test_runtime_rejects_old_file_and_foreign_mount(self):
+        import hashlib
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(os.environ, FOLIO_TENANT_ROOT=tmp),
+            patch.object(launch, "run") as run,
+        ):
+            folder = Path(tmp) / "alpha"
+            folder.mkdir()
+            path = folder / "wechat-pay.json"
+            path.write_bytes(b"{}")
+            path.chmod(0o600)
+            env = dict(
+                TENANT_ID="alpha", WECHAT_PAY_CONFIG_FILE="/run/secrets/wechat_pay"
+            )
+            mount = dict(
+                Destination=env["WECHAT_PAY_CONFIG_FILE"], Source=str(path), RW=False
+            )
+            container = dict(Id="test", Mounts=[mount])
+            run.return_value = json.dumps(
+                dict(
+                    tenant="alpha",
+                    automatic=False,
+                    fingerprint=hashlib.sha256(path.read_bytes()).hexdigest(),
+                )
+            )
+            launch.runtime_check(container, env)
+            path.write_bytes(b'{"transfer":{"scene_id":"1"}}')
+            with self.assertRaises(ValueError):
+                launch.runtime_check(container, env)
+            mount["Source"] = tmp
+            with self.assertRaises(ValueError):
+                launch.runtime_check(container, env)
+
+    def test_native_registration_precedes_writes(self):
+        import subprocess
+        import sys
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for folder in ("miniprogram", "admin_miniprogram"):
+                (root / folder).mkdir()
+                (root / folder / "project.config.json").write_text("{}")
+            (root / "scripts").mkdir()
+            script = Path(__file__).resolve().parents[1] / "configure-miniprogram.py"
+            shutil.copy(script, root / "scripts")
+            registry = root / "registry.json"
+            spec = dict(
+                api="https://a.invalid",
+                web="https://b.invalid",
+                agent="wx" + "1" * 16,
+                admin="wx" + "2" * 16,
+            )
+            registry.write_text(json.dumps({"alpha": spec}))
+            args = [
+                sys.executable,
+                str(root / "scripts" / script.name),
+                "--registry",
+                str(registry),
+                "--api-url",
+                spec["api"],
+                "--web-url",
+                spec["web"],
+                "--agent-appid",
+                spec["agent"],
+                "--admin-appid",
+                spec["admin"],
+                "--tenant-id",
+            ]
+            self.assertNotEqual(
+                subprocess.run([*args, "bravo"], capture_output=True).returncode, 0
+            )
+            self.assertFalse((root / "miniprogram/config.js").exists())
+            subprocess.run([*args, "alpha"], check=True, capture_output=True)
+            for folder in ("miniprogram", "admin_miniprogram"):
+                self.assertIn("alpha", (root / folder / "config.js").read_text())

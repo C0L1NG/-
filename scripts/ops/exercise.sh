@@ -6,10 +6,12 @@ export COMPOSE_PROJECT_NAME=$1 COMPOSE_ENV_FILES=$2 COMPOSE_FILE=compose.yaml
 export FOLIO_TEST_VOLUME="$1-backup" ALERT_WEBHOOK_URL=''
 umask 077
 temp=$(mktemp -d)
-export FOLIO_STATE_DIR="$temp" RESTIC_ENV_FILE="$temp/restic.env"
+mkdir -p "$temp/$1"
+export FOLIO_TENANT_ROOT="$temp" FOLIO_STATE_DIR="$temp" RESTIC_ENV_FILE="$temp/$1/restic.env"
 trap 'docker volume rm "$FOLIO_TEST_VOLUME" >/dev/null; rm -rf "$temp"' EXIT
 docker volume create "$FOLIO_TEST_VOLUME" >/dev/null
 printf 'RESTIC_REPOSITORY=/repo\nRESTIC_PASSWORD=%s\n' "$(openssl rand -hex 32)" > "$RESTIC_ENV_FILE"
+python3 scripts/ops/exercise_tls.py
 python3 scripts/ops/exercise_payments.py
 for action in init backup restore-check; do
   python3 scripts/ops/manage.py "$action"
