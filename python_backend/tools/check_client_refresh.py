@@ -106,15 +106,22 @@ async def verify(base, data):
         await page.evaluate("window.dispatchEvent(new Event('focus'))")
         await expect(dialog).to_contain_text("原入账金额（已冲正）")
         state["changed"] = False
+        await page.clock.install()
         await page.goto(base + "/admin/mobile/audit/")
         await expect(page.get_by_role("button", name="展开 AUDIT-0001 资金分账")).to_be_visible()
         await page.get_by_role("button", name="查看更多订单").click()
         await expect(page.get_by_role("button", name="展开 AUDIT-0012 资金分账")).to_be_visible()
         await page.get_by_role("button", name="展开 AUDIT-0001 资金分账").click()
+        original = page.get_by_role("button", name="收起 AUDIT-0001 资金分账")
+        await expect(original).to_be_visible()
+        # A semantically unchanged search must not reset pagination or expansion after debounce.
+        await page.get_by_role("textbox").fill(" ")
+        await page.clock.fast_forward(350)
+        await expect(original).to_be_visible()
+        await expect(page.get_by_role("button", name="展开 AUDIT-0012 资金分账")).to_be_visible()
         state["changed"] = True
         await page.get_by_role("button", name="刷新当前页面").click()
         await expect(page.get_by_role("button", name="展开 AUDIT-NEW 资金分账")).to_be_visible()
-        original = page.get_by_role("button", name="收起 AUDIT-0001 资金分账")
         await expect(original).to_be_visible()
         await expect(original).to_contain_text("已冲正")
         await page.get_by_role("textbox").fill("NO-MATCH")

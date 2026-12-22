@@ -79,13 +79,14 @@ export function AgentTeam() {
   const [at, setAt] = useState<string | null>(null);
   const [selected, setSelected] = useState<TeamMember | null>(null);
   useEffect(() => {
+    if (query.trim() === search) return;
     const timer = setTimeout(() => {
       setSearch(query.trim());
       setPage(1);
       setSelected(null);
     }, 250);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, search]);
   useEffect(() => {
     setSelected(null);
     if (demo) {

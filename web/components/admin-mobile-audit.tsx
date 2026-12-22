@@ -50,13 +50,14 @@ export function AdminMobileAudit() {
   const [loading, setLoading] = useState(!demo),
     [expanded, setExpanded] = useState<string | null>(null);
   useEffect(() => {
+    if (query.trim() === search) return;
     const timer = setTimeout(() => {
       setSearch(query.trim());
       setPage(1);
       setExpanded(null);
     }, 250);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, search]);
   function clearWindow() {
     setItems([]);
     setTotal(0);

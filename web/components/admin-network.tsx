@@ -135,12 +135,13 @@ export function AdminNetwork({
     [selectedId, setSelected] = useState<string | null>(null);
   const [childPage, setChildPage] = useState(1);
   useEffect(() => {
+    if (query.trim() === search) return;
     const timer = setTimeout(() => {
       setSearch(query.trim());
       setPage(1);
     }, 250);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, search]);
   useEffect(() => {
     setPage(1);
     setOpen(null);
