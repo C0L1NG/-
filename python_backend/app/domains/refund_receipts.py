@@ -9,7 +9,10 @@ from ..models import PaymentInbox, PaymentStatus, PlatformWallet, RefundResoluti
 async def prepare_refund(session, order, inbox, notice):
     """Return True for a repeat of a documented false report."""
     needs_hold = (
-        notice.amount == order.total_amount
+        (
+            notice.amount == order.total_amount
+            or inbox.payload.get("originalTransactionId") is not None
+        )
         and len(f"{notice.provider}:{notice.transactionId}") <= 128
         and order.payment_status != PaymentStatus.REFUNDED
     )

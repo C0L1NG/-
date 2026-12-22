@@ -1,7 +1,7 @@
 import uuid
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..commission import process_order_commission
@@ -44,19 +44,34 @@ async def create_order(
     )
 
 
-@router.post(
-    "/api/payments/webhook", response_model=CommissionResult, response_model_exclude_unset=True
-)
-async def payment_webhook(
-    request: Request, x_payment_timestamp: str = Header(""), x_payment_signature: str = Header("")
-):
+async def read_notice(request):
     chunks, size = [], 0
     async for chunk in request.stream():
         size += len(chunk)
         if size > 16_384:
             raise APIError(413, "PAYLOAD_TOO_LARGE")
         chunks.append(chunk)
-    raw = b"".join(chunks)
+    return b"".join(chunks)
+
+
+@router.post("/api/payments/wechat/notify", status_code=204, response_class=Response)
+async def wechat_notify(request: Request):
+    channel = request.app.state.wechat_pay
+    if channel is None:
+        raise APIError(501, "PAYMENT_CHANNEL_NOT_CONFIGURED")
+    await channel.receive(
+        request.headers, await read_notice(request), request.app.state.session_factory
+    )
+    return Response(status_code=204)
+
+
+@router.post(
+    "/api/payments/webhook", response_model=CommissionResult, response_model_exclude_unset=True
+)
+async def payment_webhook(
+    request: Request, x_payment_timestamp: str = Header(""), x_payment_signature: str = Header("")
+):
+    raw = await read_notice(request)
     verify_merchant_signature(
         request.app.state.settings.payment_webhook_secret,
         raw,

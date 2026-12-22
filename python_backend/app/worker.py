@@ -2,13 +2,14 @@
 
 import asyncio
 import logging
+import os
 import signal
 import time
 from datetime import datetime, timedelta, timezone
 
+from dotenv import load_dotenv
 from sqlalchemy import delete, func, select
 
-from .config import Settings
 from .db import make_session_factory
 from .diagnostics import safe_trace
 from .models import AuthRateLimit, PaymentInbox
@@ -22,7 +23,8 @@ logger = logging.getLogger("commission.worker")
 
 async def run():
     clear_heartbeats()
-    factory, engine = make_session_factory(Settings.from_env().database_url)
+    load_dotenv()
+    factory, engine = make_session_factory(os.environ["DATABASE_URL"])
     stopped = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):

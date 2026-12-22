@@ -20,3 +20,8 @@ generated
 release-images.env
 images.tar.gz
 folio-deploy.tar.gz
+**/wechat-pay.json
+**/restic.env
+**/operations.env
+**/production.env
+**/*.dump

@@ -52,7 +52,7 @@ python_backend/.venv/bin/python python_backend/tools/migrate.py check
 
 小程序候选版本使用相同的提交号运行 GitHub Actions 的 **Compile WeChat release candidate**。在仓库配置两套测试小程序的变量 `AGENT_WX_CI_APP_ID`、`ADMIN_WX_CI_APP_ID`，以及对应的 CI 私钥 Secrets `AGENT_WX_CI_KEY`、`ADMIN_WX_CI_KEY`。工作流调用官方 `getCompiledResult` 生成本地编译产物。两个工程编译完成后，用测试设备核对登录及审计展开。日常 CI 同时运行 WXML 绑定检查，发现未闭合表达式即报错。[微信小程序 CI 文档](https://github.com/wechat-miniprogram/miniprogram-ci-dist#获取本地编译后的代码包)
 
-API 和 worker 必须使用相同数据库、JWT 配置和渠道参数。Next 与 API 使用同一 BFF_CONTEXT_SECRET。Web 两个 API 地址指向现行 Python 服务，WEB_ORIGIN 是浏览器实际 HTTPS origin。数据库、JWT、BFF、渠道签名分别使用独立随机秘密。
+API 与 worker 共用数据库，worker 仅需运行账户 DSN。Next 与 API 使用同一 BFF_CONTEXT_SECRET。Web 两个 API 地址指向现行 Python 服务，WEB_ORIGIN 是浏览器实际 HTTPS origin。数据库、JWT、BFF、渠道签名分别使用独立随机秘密。
 
 ## CI 与镜像发布
 
@@ -65,6 +65,8 @@ API 和 worker 必须使用相同数据库、JWT 配置和渠道参数。Next �
 `bash scripts/check-release.sh` 在临时 Git 仓库模拟推送与打包，使用真实 Compose 校验解压后的镜像引用。它不会访问外部仓库。该流程不接管生产服务器或微信上架。
 
 ## Docker 安装与更新
+
+生产先按[支付、备份和监控验收](production.md)设置 APP_ENV=production、收款入口及部署参数。微信支付直连使用该文档的双文件 dc 函数和 opts，下方单文件示例适用于可信网关。
 
 从 GitHub Release 下载 `folio-deploy.tar.gz` 和 `SHA256SUMS`，在独立目录校验并解压。检查 REVISION 是否对应目标提交。私有镜像需提前登录 GHCR，并具备包读取权限。
 
@@ -103,7 +105,7 @@ dc ps --all
 
 ## 资金处理规则
 
-- 可信网关全额支付和全额退款；原生支付渠道验签由接入适配层负责，不接受浏览器“已支付”。
+- 可信网关与微信支付直连均支持全额支付和全额退款。浏览器提交的支付结果不能作为入账依据。
 - 收到有效退款后建立持久化订单保护，并与相关钱包的付款认领串行化。待核对期间，相关代理和平台不能新建提现或开始付款；已开始的渠道操作必须核对真实结果再记录。
 - 退款先到时，后到支付在同一事务中完成退款归并，不产生中间可用佣金。重复事件保持幂等。若缺钱包或数据不一致，证据保留在 inbox，修复后重试。
 - 提现请求超时属于结果未知。Web/原生端保存原编号和原始内容，查询本人 `withdrawal-intents?key=…` 或原样重试；不能生成新编号“再试一次”。

@@ -21,10 +21,15 @@ class Settings:
     admin_wechat_app_secret: str = ""
     bff_context_secret: str = ""
 
+    wechat_pay_config_file: str = ""
+    production: bool = False
+
     @classmethod
     def from_env(cls) -> "Settings":
         load_dotenv()
         values = cls(
+            wechat_pay_config_file=os.getenv("WECHAT_PAY_CONFIG_FILE", ""),
+            production=os.getenv("APP_ENV") == "production",
             database_url=os.getenv("DATABASE_URL", ""),
             jwt_secret=os.getenv("JWT_SECRET", ""),
             jwt_issuer=os.getenv("JWT_ISSUER", ""),
@@ -43,6 +48,30 @@ class Settings:
         return values
 
     def validate(self) -> None:
+        if self.wechat_pay_config_file and self.payment_webhook_secret:
+            raise ValueError("Select one payment ingress per deployment")
+        if self.production:
+            secrets = [
+                s
+                for s in (
+                    self.jwt_secret,
+                    self.bff_context_secret,
+                    self.payment_webhook_secret,
+                    self.wechat_app_secret,
+                    self.admin_wechat_app_secret,
+                )
+                if s
+            ]
+            if (
+                not self.secure_cookies
+                or not self.bff_context_secret
+                or len(set(secrets)) != len(secrets)
+            ):
+                raise ValueError("Production requires secure cookies and independent secrets")
+            if self.admin_jwt_audience == self.jwt_audience or (
+                self.wechat_app_id and self.wechat_app_id == self.admin_wechat_app_id
+            ):
+                raise ValueError("Separate admin and agent identities are required")
         for name, value in (
             ("JWT_SECRET", self.jwt_secret),
             ("BFF_CONTEXT_SECRET", self.bff_context_secret),
@@ -59,6 +88,8 @@ class Settings:
         if not self.jwt_issuer or not self.jwt_audience or not self.admin_jwt_audience:
             raise ValueError("JWT issuer and both audiences are required")
         url = urlsplit(self.referral_base_url)
+        if not url.hostname or url.username or (self.production and url.scheme != "https"):
+            raise ValueError("Invalid referral URL")
         if url.scheme != "https" and not (url.scheme == "http" and url.hostname == "localhost"):
             raise ValueError("AGENT_REFERRAL_BASE_URL must use HTTPS (localhost may use HTTP)")
 

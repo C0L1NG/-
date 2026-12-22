@@ -5,7 +5,11 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/scripts" "$tmp/docs/operations"
-cp compose.yaml .env.example "$tmp/"
+cp compose.yaml compose.wechatpay.yaml .env.example "$tmp/"
+mkdir -p "$tmp/scripts/ops"
+cp scripts/ops/{preflight,manage,monitor,recovery}.py "$tmp/scripts/ops/"
+cp -R scripts/ops/systemd "$tmp/scripts/ops/"
+cp docs/operations/production.md "$tmp/docs/operations/"
 cp scripts/{publish-images.sh,runtime-grants.sql,start-stack.sh,probe-stack.py} "$tmp/scripts/"
 cp docs/operations/runbook.md "$tmp/docs/operations/"
 cd "$tmp"
@@ -63,12 +67,27 @@ for service in backend web; do
 done
 (
   cd bundle
+  test -f scripts/ops/systemd/folio-monitor.timer
+  test -f scripts/ops/manage.py
+  test -f compose.wechatpay.yaml
   unset BACKEND_IMAGE WEB_IMAGE
   export POSTGRES_PASSWORD=example BFF_CONTEXT_SECRET=example
   docker_config=$("$docker_path" compose --env-file .env.example --env-file release-images.env config --images)
   for service in backend web; do
     grep -Fq "ghcr.io/testowner/folio-$service@sha256:" <<< "$docker_config"
   done
+  # Exercise the exact release files and real Compose CLI without starting services.
+  export PATH="${PATH#*:}" APP_ENV=production WEB_ORIGIN=https://example.invalid
+  export COMPOSE_DATABASE_URL=postgresql://commission_app:temporary_app@database:5432/commission
+  export COMPOSE_MIGRATION_DATABASE_URL=postgresql://postgres:temporary_owner@database:5432/commission
+  export PAYMENT_WEBHOOK_SECRET='' WECHAT_PAY_CONFIG_PATH="$PWD/wechat-pay.json"
+  touch "$WECHAT_PAY_CONFIG_PATH"
+  preflight=(python3 scripts/ops/preflight.py -f compose.yaml -f compose.wechatpay.yaml --env-file .env.example --env-file release-images.env)
+  "${preflight[@]}"
+  if WEB_IMAGE=unverified:latest "${preflight[@]}" >/dev/null 2>&1; then
+    echo "Accepted an image override in a release" >&2
+    exit 1
+  fi
 )
 rm published
 git -c user.name=CI -c user.email=test@example.invalid -c commit.gpgsign=false commit --allow-empty -qm unmerged

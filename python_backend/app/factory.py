@@ -25,6 +25,7 @@ from .routers.finance import router as finance_router
 from .schemas import APIErrorBody
 from .security import hash_password
 from .wechat import WechatClient
+from .wechat_pay import WechatPay
 
 logger = logging.getLogger("commission.api")
 
@@ -62,6 +63,9 @@ def create_app(
         description="与原 Fastify 路由和 JSON 契约兼容的 FastAPI 服务。",
     )
     app.state.settings = settings
+    app.state.wechat_pay = (
+        WechatPay.load(settings.wechat_pay_config_file) if settings.wechat_pay_config_file else None
+    )
     app.state.session_factory = session_factory
     app.state.wechat = wechat
     app.state.admin_wechat = admin_wechat
@@ -116,6 +120,12 @@ def create_app(
             response = JSONResponse(
                 {"code": "INTERNAL_SERVER_ERROR", "message": "Service is temporarily unavailable"},
                 status_code=500,
+            )
+        if response.status_code >= 500:
+            logger.error("folio_http_5xx request_id=%s status=%s", request_id, response.status_code)
+        if request.url.path.startswith("/api/payments/") and response.status_code >= 400:
+            logger.warning(
+                "folio_notice_failure request_id=%s status=%s", request_id, response.status_code
             )
         response.headers["X-Request-ID"] = request_id
         response.headers["Cache-Control"] = "no-store"

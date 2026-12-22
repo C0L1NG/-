@@ -1,0 +1,10 @@
+[Unit]
+Description=Scheduled Folio backup
+
+[Timer]
+Unit=folio@backup.service
+OnCalendar=*-*-* 02:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

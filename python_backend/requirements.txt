@@ -9,3 +9,4 @@ uvicorn[standard]>=0.34,<1
 python-dotenv>=1.0,<2
 alembic>=1.20,<2
 Pillow>=12,<14
+cryptography>=46,<52

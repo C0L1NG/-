@@ -81,7 +81,7 @@ HTTP 头 `X-Payment-Timestamp` 是 Unix 秒；`X-Payment-Signature` 是 `HMAC_SH
 
 验签后的通知先独立提交到不可修改内容的 `payment_inbox`，随后支付状态、分润日志、余额变化及处理事件记录在资金事务中提交。资金事务失败会保留通知及失败元数据，回调仍返回失败；网关重试与恢复 worker 均可重试，不依赖上游持续重发。管理员 `/api/admin/orders/{id}/settle` 和重试命令仅结算已经可信标记为 paid 的订单，不能用来模拟收款。
 
-全额退款使用 `type=refunded`、原订单全额及独立退款交易号。按原流水冲正，保存独立退款记录；旧已经 refunded 但没有新退款记录的订单拒绝自动重处理并要求人工对账。当前不支持部分退款、向渠道发起退款或微信支付 v3 原生回调解密。
+全额退款使用 `type=refunded`、原订单全额及独立退款交易号。按原流水冲正，保存独立退款记录；旧已经 refunded 但没有新退款记录的订单拒绝自动重处理并要求人工对账。目前不支持部分退款和向渠道发起退款。微信支付 API v3 直连另用 `POST /api/payments/wechat/notify`，按[生产验收指南](../docs/operations/production.md)配置公钥和 API v3 密钥。
 
 提现：`POST /api/{agent|admin}/withdrawals`，`{amount,accountId,idempotencyKey}`。同一键相同请求返回原单，不重复冻结；修改金额/账户要使用新业务键。只能使用本人已核验账户。微信账户关联登录 open_id；银行卡仅接收外部保管服务 `vault_` 标识，原卡号不入库。
 

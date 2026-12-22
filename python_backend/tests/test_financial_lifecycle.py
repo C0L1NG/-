@@ -100,7 +100,7 @@ async def seed(factory, has_parent=False, profit="100.00", wallet=True):
             await session.flush()
             session.add(Wallet(user_id=seller.id))
             order = Order(
-                order_no="TEST-" + uuid.uuid4().hex,
+                order_no="TEST-" + uuid.uuid4().hex[:27],
                 customer_id="customer",
                 promoter_id=seller.id,
                 total_amount=Decimal("250.00"),

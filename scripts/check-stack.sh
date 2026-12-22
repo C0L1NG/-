@@ -5,10 +5,11 @@ cd "$(dirname "$0")/.."
 project="folio-ci-$(openssl rand -hex 8)"
 export BACKEND_IMAGE="${BACKEND_IMAGE:-$project-backend:check}"
 export WEB_IMAGE="${WEB_IMAGE:-$project-web:check}"
-export API_PORT=0 WEB_PORT=0
-export WEB_ORIGIN=http://localhost AGENT_REFERRAL_BASE_URL=https://example.invalid/register
+export API_PORT=0 WEB_PORT=0 APP_ENV=production
+export WEB_ORIGIN=https://example.invalid AGENT_REFERRAL_BASE_URL=https://example.invalid/register
 export WECHAT_APP_ID='' WECHAT_APP_SECRET='' ADMIN_WECHAT_APP_ID='' ADMIN_WECHAT_APP_SECRET=''
-export PAYMENT_WEBHOOK_SECRET='' JWT_ISSUER=ci JWT_AUDIENCE=agent ADMIN_JWT_AUDIENCE=admin
+PAYMENT_WEBHOOK_SECRET=$(openssl rand -hex 32)
+export PAYMENT_WEBHOOK_SECRET JWT_ISSUER=ci JWT_AUDIENCE=agent ADMIN_JWT_AUDIENCE=admin
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 app_password=$(openssl rand -hex 24)
 JWT_SECRET=$(openssl rand -hex 32)
@@ -53,3 +54,6 @@ stack exec -T database psql -X -v ON_ERROR_STOP=1 -U postgres -d commission < sc
 # Re-running the migration on startup must be safe. A failed migration, exited
 # container or missing worker cycle must fail the job before probing HTTP.
 bash scripts/start-stack.sh --env-file "$empty_env" -p "$project"
+if [[ ${CHECK_OPERATIONS:-0} == 1 ]]; then
+  bash scripts/ops/exercise.sh "$project" "$empty_env"
+fi

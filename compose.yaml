@@ -1,5 +1,6 @@
 x-backend-environment: &backend
   DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set the URL-encoded DSN using the database hostname}
+  APP_ENV: ${APP_ENV:-development}
   JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
   JWT_ISSUER: ${JWT_ISSUER:-saas-distribution}
   JWT_AUDIENCE: ${JWT_AUDIENCE:-agent-portal}
@@ -56,7 +57,7 @@ services:
     <<: *runtime
     command: [python, -m, app.worker]
     environment:
-      <<: *backend
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set runtime DSN}
       WORKER_HEALTH_DIR: /tmp/commission-health
     healthcheck:
       test: [CMD, python, -m, app.worker_health]

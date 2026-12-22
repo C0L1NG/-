@@ -1,0 +1,11 @@
+[Unit]
+Description=Folio infrastructure and financial alerts
+
+[Timer]
+Unit=folio@monitor.service
+OnBootSec=90s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -47,6 +47,12 @@ class PaymentNotice(BaseModel):
     currency: Literal["CNY"] = "CNY"
 
 
+class ChannelNotice(PaymentNotice):
+    """Internal evidence only. Keep additional fields out of the gateway contract."""
+
+    originalTransactionId: str | None = Field(default=None, min_length=1, max_length=64)
+
+
 def verify_merchant_signature(secret: str, raw: bytes, timestamp: str, signature: str) -> None:
     if len(secret) < 32:
         raise APIError(501, "PAYMENT_CHANNEL_NOT_CONFIGURED")
@@ -58,7 +64,7 @@ def verify_merchant_signature(secret: str, raw: bytes, timestamp: str, signature
     expected = hmac.new(
         secret.encode(), timestamp.encode() + b"." + raw, hashlib.sha256
     ).hexdigest()
-    if not hmac.compare_digest(expected, signature):
+    if not signature.isascii() or not hmac.compare_digest(expected, signature):
         raise APIError(401, "INVALID_PAYMENT_SIGNATURE")
 
 
@@ -135,7 +141,7 @@ async def reverse_locked_order(
 
 async def accept_payment_notice(notice: PaymentNotice, session_factory) -> dict:
     """Only call after signature verification (or from trusted internal code)."""
-    canonical = notice.model_dump(mode="json")
+    canonical = notice.model_dump(mode="json", exclude_none=True)
     canonical["amount"] = format(notice.amount, ".2f")
     payload_hash = hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()
     # Receipt commits independently. A settlement rollback must not lose merchant evidence.
@@ -199,7 +205,7 @@ async def process_payment_inbox(
             )
             if inbox is None:
                 raise APIError(404, "PAYMENT_INBOX_NOT_FOUND")
-            notice = PaymentNotice.model_validate(inbox.payload)
+            notice = ChannelNotice.model_validate(inbox.payload)
             if inbox.status == "processed":
                 return {"status": "already_processed", "orderId": str(notice.orderId)}
             if inbox.last_error in CONFLICT_CODES:
@@ -240,11 +246,11 @@ async def process_payment_inbox(
 
 async def replay_receipt(session, event):
     return await apply_payment_notice(
-        PaymentNotice.model_validate(event.payload), event.payload_hash, session
+        ChannelNotice.model_validate(event.payload), event.payload_hash, session
     )
 
 
-async def apply_payment_notice(notice: PaymentNotice, payload_hash: str, session: AsyncSession):
+async def apply_payment_notice(notice: ChannelNotice, payload_hash: str, session: AsyncSession):
     previous = await session.scalar(
         select(PaymentEvent).where(
             PaymentEvent.provider == notice.provider,
@@ -315,6 +321,12 @@ async def apply_payment_notice(notice: PaymentNotice, payload_hash: str, session
             if order.refund_pending or receipts:
                 if not receipts or any(r.last_error in CONFLICT_CODES for r in receipts):
                     raise APIError(409, "REFUND_REVIEW_REQUIRED")
+                if any(
+                    r.payload.get("originalTransactionId")
+                    and f"{r.provider}:{r.payload['originalTransactionId']}" != reference
+                    for r in receipts
+                ):
+                    raise APIError(409, "REFUND_PAYMENT_MISMATCH")
                 if len({refund_key(r) for r in receipts}) > 1:
                     raise APIError(409, MULTIPLE)
                 result = await reverse_locked_order(
@@ -341,6 +353,12 @@ async def apply_payment_notice(notice: PaymentNotice, payload_hash: str, session
                     session, order, posted_at=posted_at, locked_refunds=receipts
                 )
     else:
+        if (
+            notice.originalTransactionId
+            and order.payment_status != PaymentStatus.PENDING
+            and order.payment_reference != f"{notice.provider}:{notice.originalTransactionId}"
+        ):
+            raise APIError(409, "REFUND_PAYMENT_MISMATCH")
         result = await reverse_locked_order(session, order, reference, posted_at=posted_at)
     return result
 

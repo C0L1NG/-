@@ -23,3 +23,8 @@ release-images.env
 /folio-deploy.tar.gz
 /SHA256SUMS
 /REVISION
+**/wechat-pay.json
+**/restic.env
+**/operations.env
+**/production.env
+**/*.dump

@@ -1,0 +1,10 @@
+services:
+  api:
+    environment:
+      WECHAT_PAY_CONFIG_FILE: /run/secrets/wechat_pay
+    secrets:
+      - wechat_pay
+
+secrets:
+  wechat_pay:
+    file: ${WECHAT_PAY_CONFIG_PATH:?Set absolute path to restricted WeChat Pay JSON}

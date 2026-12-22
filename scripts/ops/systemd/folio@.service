@@ -1,0 +1,17 @@
+[Unit]
+Description=Folio %i
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/folio/current
+EnvironmentFile=/etc/folio/operations.env
+StateDirectory=folio
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 scripts/ops/manage.py %i
+TimeoutStartSec=90min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict

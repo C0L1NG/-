@@ -1,0 +1,101 @@
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import monitor
+import preflight
+import recovery
+
+
+class OperationsTest(unittest.TestCase):
+    def test_monitor_redelivery_dedupe_and_recovery(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(os.environ, ALERT_WEBHOOK_URL="https://example.invalid/hook"),
+            patch("monitor.deliver") as send,
+        ):
+            path = Path(tmp)
+            alert = {"open_cases": 1}
+            send.side_effect = TimeoutError
+            with self.assertRaises(TimeoutError):
+                monitor.report(alert, path, "ci")
+            self.assertFalse((path / "alerts.json").exists())
+            send.side_effect = None
+            self.assertTrue(monitor.report(alert, path, "ci"))
+            self.assertTrue(monitor.report(alert, path, "ci"))
+            self.assertEqual(send.call_count, 2)
+            with patch("monitor.time.time", return_value=monitor.time.time() + 1900):
+                self.assertTrue(monitor.report(alert, path, "ci"))
+            self.assertEqual(send.call_count, 3)
+            self.assertFalse(monitor.report({"open_cases": 0}, path, "ci"))
+            self.assertEqual(send.call_args.args[1]["status"], "recovered")
+
+    def test_monitor_requires_tls_and_rejects_redirects(self):
+        with self.assertRaises(ValueError):
+            monitor.deliver("http://example.invalid/", {})
+        self.assertIsNone(monitor.NoRedirects().redirect_request(None))
+
+    def test_missing_containers_and_backups_alert(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("monitor.run", side_effect=TimeoutError),
+        ):
+            metrics = monitor.collect([], Path(tmp))
+            for key in (
+                "web_unhealthy",
+                "api_unhealthy",
+                "worker_unhealthy",
+                "database_probe_failed",
+                "backup_stale",
+                "restore-check_stale",
+            ):
+                self.assertEqual(metrics[key], 1)
+
+    def test_producer_failure_must_not_promote_partial_backup(self):
+        with self.assertRaises(RuntimeError):
+            recovery.stream(
+                [sys.executable, "-c", "print('incomplete'); exit(1)"],
+                [sys.executable, "-c", "import sys; sys.stdin.read()"],
+            )
+        with (
+            patch("recovery.repo", return_value=[]),
+            patch("recovery.stream", side_effect=TimeoutError),
+            patch("recovery.run") as run,
+        ):
+            with self.assertRaises(TimeoutError):
+                recovery.backup([], "ci")
+            run.assert_not_called()
+
+    def test_production_gate(self):
+        api = dict(
+            APP_ENV="production",
+            DATABASE_URL="postgresql://app:password@database/commission",
+            PAYMENT_WEBHOOK_SECRET="key",
+            BFF_CONTEXT_SECRET="shared",
+        )
+        web = dict(WEB_ORIGIN="https://example.invalid", BFF_CONTEXT_SECRET="shared")
+        services = {
+            "database": {},
+            "migrate": {
+                "environment": {
+                    "DATABASE_URL": "postgresql://owner:other@database/commission"
+                }
+            },
+            "api": {"environment": api, "ports": [{"host_ip": "127.0.0.1"}]},
+            "web": {"environment": web, "ports": [{"host_ip": "127.0.0.1"}]},
+        }
+        preflight.check(services)
+        for config, settings in (
+            (api, dict(WECHAT_PAY_CONFIG_FILE="other")),
+            (web, dict(WEB_ORIGIN="http://localhost")),
+            (
+                api,
+                dict(DATABASE_URL="postgresql://postgres:password@database/commission"),
+            ),
+            (services["database"], dict(ports=[5432])),
+        ):
+            with patch.dict(config, settings), self.assertRaises(ValueError):
+                preflight.check(services)

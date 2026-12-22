@@ -1,0 +1,62 @@
+"""Run a single host-side operation from the root of an installed release."""
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+from preflight import check
+from monitor import collect, report, save
+from recovery import backup, repo, restore_check, run
+
+
+def main(action):
+    os.umask(0o077)
+    host = os.environ["COMPOSE_PROJECT_NAME"]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]+", host):
+        raise ValueError("Explicit project name required")
+    state = Path(os.environ["FOLIO_STATE_DIR"]) / host
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    dc = ["docker", "compose", "-p", host]
+    if action == "init":
+        run(*repo(), "init")
+        return 0
+    if action == "monitor":
+        return int(report(collect(dc, state), state, host))
+    ok = state / action
+    failed = state / (action + ".failed")
+    started = time.monotonic()
+    try:
+        services = json.loads(run(*dc, "config", "--format", "json"))["services"]
+        if services["api"]["environment"]["APP_ENV"] != "production":
+            raise ValueError("Use production settings for backup and restore")
+        check(services)
+        snapshot = {"backup": backup, "restore-check": restore_check}[action](dc, host)
+        result = {
+            "snapshot": snapshot,
+            "action": action,
+            "seconds": round(time.monotonic() - started, 2),
+        }
+        save(ok, result)
+        failed.unlink(missing_ok=True)
+        print(json.dumps(result))
+    except Exception:
+        failed.touch()
+        raise
+    return 0
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "action", choices=["init", "backup", "restore-check", "monitor"]
+    )
+    action = parser.parse_args().action
+    try:
+        sys.exit(main(action))
+    except Exception as exc:
+        print(f"{action} failed: {type(exc).__name__}", file=sys.stderr)
+        sys.exit(2)

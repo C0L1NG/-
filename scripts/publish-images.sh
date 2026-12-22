@@ -39,8 +39,9 @@ for service in backend web; do
   printf '%s_IMAGE=%s@%s\n' "$key" "$image" "$digest" >> release-images.env
 done
 printf '%s\n' "$sha" > REVISION
-tar czf folio-deploy.tar.gz compose.yaml .env.example release-images.env REVISION \
-  scripts/runtime-grants.sql scripts/start-stack.sh scripts/probe-stack.py docs/operations/runbook.md
+tar czf folio-deploy.tar.gz compose.yaml compose.wechatpay.yaml .env.example release-images.env REVISION \
+  scripts/runtime-grants.sql scripts/start-stack.sh scripts/probe-stack.py docs/operations/runbook.md \
+  scripts/ops/{preflight,manage,monitor,recovery}.py scripts/ops/systemd docs/operations/production.md
 sha256sum folio-deploy.tar.gz > SHA256SUMS
 gh release create "$tag" --verify-tag --generate-notes --title "Folio $tag" \
   --repo "$GITHUB_REPOSITORY" folio-deploy.tar.gz SHA256SUMS

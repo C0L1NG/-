@@ -43,8 +43,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m compileall -q python_backend scripts
       - run: python -m pip install -r python_backend/requirements-dev.txt
-      - run: python -m ruff check python_backend scripts/configure-miniprogram.py scripts/generate-design-tokens.py scripts/probe-stack.py
-      - run: python -m ruff format --check python_backend scripts/configure-miniprogram.py scripts/generate-design-tokens.py scripts/probe-stack.py
+      - run: python -m ruff check python_backend scripts/configure-miniprogram.py scripts/generate-design-tokens.py scripts/probe-stack.py scripts/ops
+      - run: python -m ruff format --check python_backend scripts/configure-miniprogram.py scripts/generate-design-tokens.py scripts/probe-stack.py scripts/ops
       - run: python scripts/generate-design-tokens.py --check
       - run: python python_backend/tools/generate_ts_contracts.py --check
       - run: python python_backend/tools/generate_openapi.py --check
@@ -52,6 +52,17 @@ jobs:
         working-directory: python_backend
       - run: python python_backend/tools/check_restore.py --docker-container ${{ job.services.postgres.id }}
         if: matrix.python == '3.12'
+
+      - name: Exercise hot-agent payments and refunds
+        if: matrix.python == '3.12'
+        run: python python_backend/tools/check_capacity.py --merchant --hot --orders 400 --teams 12 --concurrency 12 --refund-every 4 --output capacity.json
+      - uses: actions/upload-artifact@v6
+        if: matrix.python == '3.12'
+        with:
+          name: synthetic-capacity
+          path: capacity.json
+          retention-days: 14
+          if-no-files-found: error
 
       - uses: actions/setup-node@v6
         if: matrix.python == '3.12'
@@ -108,10 +119,16 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Check shell scripts
-        run: shellcheck scripts/*.sh
+        run: shellcheck scripts/*.sh scripts/ops/*.sh
+      - name: Verify alerting, backup failures and deployment guardrails
+        run: |
+          python3 -m unittest discover -s scripts/ops
+          systemd-analyze verify scripts/ops/systemd/folio@.service scripts/ops/systemd/*.timer
       - name: Exercise release gates and packaging offline
         run: bash scripts/check-release.sh
-      - name: Build and verify a disposable Compose stack
+      - name: Exercise signed payments, encrypted backup, restore and monitoring
+        env:
+          CHECK_OPERATIONS: "1"
         run: bash scripts/check-stack.sh
       - name: Save the exact images that passed the smoke test
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
