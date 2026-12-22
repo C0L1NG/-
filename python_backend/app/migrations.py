@@ -7,7 +7,7 @@ from alembic import command
 from alembic.config import Config
 
 BASELINE = "20261029_baseline"
-HEAD = "20261222_commerce"
+HEAD = "20261223_tenant"
 
 
 def configuration():

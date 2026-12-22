@@ -72,24 +72,38 @@ class OperationsTest(unittest.TestCase):
     def test_production_gate(self):
         api = dict(
             APP_ENV="production",
+            TENANT_ID="apple",
+            API_ORIGIN="https://api.example.invalid",
+            AGENT_REFERRAL_BASE_URL="https://example.invalid/register",
             ADMIN_MFA_JSON='{"00000000-0000-4000-8000-000000000001":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","00000000-0000-4000-8000-000000000002":"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"}',
-            DATABASE_URL="postgresql://app:password@database/commission",
+            DATABASE_URL="postgresql://commission_app:password@database/commission",
             PAYMENT_WEBHOOK_SECRET="key",
             BFF_CONTEXT_SECRET="shared",
         )
-        web = dict(WEB_ORIGIN="https://example.invalid", BFF_CONTEXT_SECRET="shared")
+        web = dict(
+            TENANT_ID="apple",
+            AGENT_API_BASE_URL="http://api:3000",
+            ADMIN_API_BASE_URL="http://api:3000",
+            WEB_ORIGIN="https://example.invalid",
+            BFF_CONTEXT_SECRET="shared",
+        )
         services = {
             "database": {},
+            "worker": {"environment": dict(api)},
             "migrate": {
                 "environment": {
-                    "DATABASE_URL": "postgresql://owner:other@database/commission"
+                    "TENANT_ID": "apple",
+                    "APP_ENV": "production",
+                    "DATABASE_URL": "postgresql://owner:other@database/commission",
                 }
             },
             "api": {"environment": api, "ports": [{"host_ip": "127.0.0.1"}]},
             "web": {"environment": web, "ports": [{"host_ip": "127.0.0.1"}]},
         }
-        preflight.check(services)
+        preflight.check(services, "apple")
         for config, settings in (
+            (api, dict(TENANT_ID="other")),
+            (web, dict(ADMIN_API_BASE_URL="https://other.invalid")),
             (api, dict(ADMIN_MFA_JSON="{}")),
             (api, dict(WECHAT_PAY_CONFIG_FILE="other")),
             (web, dict(WEB_ORIGIN="http://localhost")),
@@ -100,4 +114,4 @@ class OperationsTest(unittest.TestCase):
             (services["database"], dict(ports=[5432])),
         ):
             with patch.dict(config, settings), self.assertRaises(ValueError):
-                preflight.check(services)
+                preflight.check(services, "apple")

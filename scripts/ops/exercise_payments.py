@@ -75,6 +75,7 @@ def notify(pair):
         f"http://{base}/api/payments/webhook",
         data=raw,
         headers={
+            "Host": os.environ["API_ORIGIN"].split("//")[1],
             "Content-Type": "application/json",
             "X-Payment-Timestamp": ts,
             "X-Payment-Signature": signature,

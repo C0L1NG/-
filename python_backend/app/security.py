@@ -54,6 +54,8 @@ async def require_identity(
         )
     except jwt.PyJWTError as exc:
         raise APIError(401, "UNAUTHORIZED", "Valid bearer token required") from exc
+    if claims.get("tid", "") != request.app.state.settings.tenant_id:
+        raise APIError(401, "UNAUTHORIZED")
     subject = claims.get("sub")
     if (
         not isinstance(subject, str)
@@ -135,6 +137,7 @@ def sign_token(user_id: uuid.UUID, request: Request, role: UserRole, version: in
     return jwt.encode(
         {
             "sub": str(user_id),
+            **({"tid": settings.tenant_id} if settings.tenant_id else {}),
             "iss": settings.jwt_issuer,
             "aud": settings.admin_jwt_audience if role == UserRole.ADMIN else settings.jwt_audience,
             "ver": version,

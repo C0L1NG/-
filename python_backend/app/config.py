@@ -4,6 +4,8 @@ from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
+from .tenancy import configured_tenant, origin_host, tenant_name
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -25,6 +27,8 @@ class Settings:
     production: bool = False
     admin_mfa_json: str = ""
     dual_review: bool = False
+    tenant_id: str = ""
+    api_origin: str = ""
 
     @property
     def protected(self):
@@ -34,6 +38,8 @@ class Settings:
     def from_env(cls) -> "Settings":
         load_dotenv()
         values = cls(
+            tenant_id=configured_tenant(),
+            api_origin=os.getenv("API_ORIGIN", ""),
             wechat_pay_config_file=os.getenv("WECHAT_PAY_CONFIG_FILE", ""),
             admin_mfa_json=os.getenv("ADMIN_MFA_JSON", ""),
             dual_review=os.getenv("DUAL_REVIEW") == "true",
@@ -56,6 +62,11 @@ class Settings:
         return values
 
     def validate(self) -> None:
+        tenant_name(self.tenant_id, self.production)
+        if self.tenant_id:
+            origin_host(self.api_origin)
+        if self.production and not (self.wechat_pay_config_file or self.payment_webhook_secret):
+            raise ValueError("Production requires one payment ingress")
         if self.wechat_pay_config_file and self.payment_webhook_secret:
             raise ValueError("Select one payment ingress per deployment")
         if self.production:

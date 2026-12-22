@@ -185,6 +185,8 @@ def restore_check(dc, host):
                 "--network",
                 name,
                 "-e",
+                f"TENANT_ID={host}",
+                "-e",
                 f"DATABASE_URL=postgresql://postgres:{password}@{name}:5432/verify",
                 api_image,
                 "python",

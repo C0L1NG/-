@@ -1,3 +1,4 @@
+import { tenantHeaders, checkTenant } from "./tenant";
 import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
@@ -70,6 +71,7 @@ export async function proxyAgentGet(
     const response = await fetch(upstream, {
       method: "GET",
       headers: {
+        ...tenantHeaders(),
         Authorization: `Bearer ${token}`,
         Accept: "application/json",
         "X-Request-ID": randomBytes(16).toString("hex"),
@@ -78,6 +80,7 @@ export async function proxyAgentGet(
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
+    checkTenant(response);
     if (response.status >= 300 && response.status < 400) {
       return NextResponse.json(
         { code: "UPSTREAM_REDIRECT_REJECTED" },
@@ -125,6 +128,7 @@ export async function proxyAdminGet(
   try {
     const response = await fetch(upstream, {
       headers: {
+        ...tenantHeaders(),
         Authorization: `Bearer ${token}`,
         Accept: "application/json",
         "X-Request-ID": randomBytes(16).toString("hex"),
@@ -135,6 +139,7 @@ export async function proxyAdminGet(
         resource === "commission-export" ? 300_000 : 10_000,
       ),
     });
+    checkTenant(response);
     if (response.status >= 300 && response.status < 400)
       return NextResponse.json(
         { code: "UPSTREAM_REDIRECT_REJECTED" },

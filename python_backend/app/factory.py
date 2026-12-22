@@ -30,6 +30,7 @@ from .routers.commerce import router as commerce_router
 from .routers.finance import router as finance_router
 from .schemas import APIErrorBody
 from .security import hash_password
+from .tenancy import valid_ingress, verify_startup
 from .wechat import WechatClient
 from .wechat_pay import WechatPay
 
@@ -42,7 +43,9 @@ def create_app(
     settings.validate()
     engine = None
     if session_factory is None:
-        session_factory, engine = make_session_factory(settings.database_url)
+        session_factory, engine = make_session_factory(
+            settings.database_url, tenant_id=settings.tenant_id
+        )
     if wechat is None and settings.wechat_app_id and settings.wechat_app_secret:
         wechat = WechatClient(settings.wechat_app_id, settings.wechat_app_secret)
     if admin_wechat is None and settings.admin_wechat_app_id and settings.admin_wechat_app_secret:
@@ -50,6 +53,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        await verify_startup(session_factory, settings.tenant_id, settings.production)
         merchant = _app.state.merchant
         task = asyncio.create_task(supervise(session_factory, merchant)) if merchant else None
         try:
@@ -71,6 +75,11 @@ def create_app(
         title="二级分销平台 API",
         version="2.0.0",
         lifespan=lifespan,
+        **(
+            {"openapi_url": None, "docs_url": None, "redoc_url": None}
+            if settings.production
+            else {}
+        ),
         responses={
             status: {"model": APIErrorBody}
             for status in (400, 401, 403, 404, 409, 429, 500, 501, 502, 503)
@@ -93,6 +102,10 @@ def create_app(
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
+        if not valid_ingress(request, settings):
+            return JSONResponse(
+                {"code": "TENANT_MISMATCH"}, status_code=421, headers={"Cache-Control": "no-store"}
+            )
         incoming_id = request.headers.get("x-request-id", "")
         request_id = incoming_id if re.fullmatch(r"[a-f0-9]{32}", incoming_id) else uuid.uuid4().hex
         start = time.monotonic()
@@ -160,6 +173,8 @@ def create_app(
             logger.warning(
                 "folio_notice_failure request_id=%s status=%s", request_id, response.status_code
             )
+        if settings.tenant_id:
+            response.headers["X-Folio-Tenant"] = settings.tenant_id
         response.headers["X-Request-ID"] = request_id
         response.headers["Cache-Control"] = "no-store"
         logger.info(

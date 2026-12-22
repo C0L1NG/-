@@ -37,6 +37,7 @@ def issue(order, settings):
             iss=settings.jwt_issuer,
             exp=datetime.now(timezone.utc) + timedelta(minutes=15),
             purpose="cashier",
+            tid=settings.tenant_id,
         ),
         settings.jwt_secret,
         algorithm="HS256",
@@ -53,7 +54,7 @@ def resolve(token, settings):
             issuer=settings.jwt_issuer,
             options={"require": ["exp", "sub"]},
         )
-        if payload.get("purpose") != "cashier":
+        if payload.get("purpose") != "cashier" or payload.get("tid", "") != settings.tenant_id:
             raise ValueError
         return uuid.UUID(payload["sub"])
     except (ValueError, jwt.PyJWTError):

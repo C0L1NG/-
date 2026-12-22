@@ -769,3 +769,14 @@ class CheckoutIntent(Base):
     channel_state: Mapped[str] = mapped_column(String(32), server_default=text("'PENDING'"))
     prepay_id: Mapped[str | None] = mapped_column(String(128))
     created_at: Mapped[datetime] = created_at()
+
+
+class TenantBinding(Base):
+    __tablename__ = "tenant_binding"
+    __table_args__ = (
+        CheckConstraint("singleton", name="tenant_singleton"),
+        CheckConstraint("tenant_id ~ '^[a-z][a-z0-9-]{1,47}$'", name="tenant_name_valid"),
+    )
+    singleton: Mapped[bool] = mapped_column(Boolean, primary_key=True, server_default=text("true"))
+    tenant_id: Mapped[str] = mapped_column(String(48))
+    bound_at: Mapped[datetime] = created_at()

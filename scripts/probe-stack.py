@@ -4,6 +4,7 @@ import argparse
 import http.client
 import json
 import time
+from urllib.parse import urlsplit
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
@@ -16,8 +17,11 @@ class NoRedirects(HTTPRedirectHandler):
 http_client = build_opener(ProxyHandler({}), NoRedirects())
 
 
-def probe(url, expected=200, cookie=None):
-    request = Request(url, headers={"Cookie": cookie} if cookie else {})
+def probe(url, expected=200, cookie=None, *, host=None, tenant=None):
+    headers = {"Cookie": cookie} if cookie else {}
+    if host:
+        headers["Host"] = host
+    request = Request(url, headers=headers)
     for attempt in range(6):
         try:
             try:
@@ -29,7 +33,11 @@ def probe(url, expected=200, cookie=None):
                 body = response.read()
                 media = response.headers.get_content_type()
             if status == expected:
-                if cookie:
+                if tenant and response.headers.get("X-Folio-Tenant") != tenant:
+                    raise SystemExit("Unexpected tenant response")
+                if expected == 421:
+                    valid = True
+                elif cookie:
                     valid = (
                         media == "application/json"
                         and json.loads(body)["code"] == "UNAUTHORIZED"
@@ -57,10 +65,24 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("api")
     parser.add_argument("web")
+    parser.add_argument("--tenant", default="-")
+    parser.add_argument("--api-origin")
+    parser.add_argument("--web-origin")
     args = parser.parse_args()
-    probe(args.api + "/health/ready")
+    api, web = {}, {}
+    if args.tenant != "-":
+        api = dict(host=urlsplit(args.api_origin).hostname, tenant=args.tenant)
+        web = dict(host=urlsplit(args.web_origin).hostname, tenant=args.tenant)
+        probe(args.api + "/api/admin/overview", 421, host="foreign-tenant.invalid")
+        probe(args.web + "/api/agent/overview", 421, host="foreign-tenant.invalid")
+    probe(args.api + "/health/ready", **api)
     for page in ("/login", "/admin/pc", "/admin/mobile", "/agent/profile"):
-        probe(args.web + page)
+        probe(args.web + page, **web)
     # Supplying a synthetic invalid session forces the proxy to contact FastAPI.
     for role in ("admin", "agent"):
-        probe(f"{args.web}/api/{role}/overview", 401, f"{role}_access_token=ci-probe")
+        probe(
+            f"{args.web}/api/{role}/overview",
+            401,
+            f"{role}_access_token=ci-probe",
+            **web,
+        )

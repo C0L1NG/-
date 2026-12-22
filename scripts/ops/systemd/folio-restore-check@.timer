@@ -1,0 +1,11 @@
+[Unit]
+Description=Scheduled Folio restore-check
+
+[Timer]
+Unit=folio-restore-check@%i.service
+OnCalendar=Sun *-*-* 05:00:00 UTC
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

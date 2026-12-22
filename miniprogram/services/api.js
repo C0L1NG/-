@@ -1,4 +1,4 @@
-const { API_BASE_URL } = require("../config");
+const { API_BASE_URL, TENANT_ID } = require("../config");
 const messages = {
   INSUFFICIENT_BALANCE: "可用余额不足，或仍有退款待处理。",
   REFUND_REVIEW_REQUIRED: "有退款正在核对，请等待核对完成后继续操作。",
@@ -40,6 +40,7 @@ function send(path, options = {}) {
       timeout: 15000,
       data: options.data,
       header: {
+        ...(TENANT_ID ? { "X-Folio-Tenant": TENANT_ID } : {}),
         Authorization: `Bearer ${options.token ?? (wx.getStorageSync("agent_access_token") || "")}`,
         "Content-Type": "application/json",
       },

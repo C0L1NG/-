@@ -123,7 +123,7 @@ jobs:
       - name: Verify alerting, backup failures and deployment guardrails
         run: |
           python3 -m unittest discover -s scripts/ops
-          systemd-analyze verify scripts/ops/systemd/folio@.service scripts/ops/systemd/*.timer
+          systemd-analyze verify scripts/ops/systemd/*.service scripts/ops/systemd/*.timer
       - name: Exercise release gates and packaging offline
         run: bash scripts/check-release.sh
       - name: Exercise signed payments, encrypted backup, restore and monitoring

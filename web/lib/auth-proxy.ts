@@ -1,3 +1,4 @@
+import { tenantHeaders, checkTenant } from "./tenant";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
@@ -99,6 +100,7 @@ export async function proxyMutation(
         "Content-Type": "application/json",
         "X-Request-ID": requestId,
         ...contextHeaders,
+        ...tenantHeaders(),
         ...(role === "admin" &&
         path.endsWith("/review") &&
         request.headers.get("X-Confirm-Automatic") === "yes"
@@ -114,6 +116,7 @@ export async function proxyMutation(
       redirect: "manual",
       signal: AbortSignal.timeout(15_000),
     });
+    checkTenant(upstream);
     if (upstream.status >= 300 && upstream.status < 400)
       throw new Error("Unexpected redirect");
     if (isLogout) return localLogout(upstream.ok || upstream.status === 401);

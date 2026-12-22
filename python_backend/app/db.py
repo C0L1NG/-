@@ -1,9 +1,11 @@
 from collections.abc import AsyncIterator
 
 from fastapi import Request
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from .tenancy import check_database, configured_tenant
 
 
 def engine_options(database_url: str) -> tuple[object, dict]:
@@ -48,9 +50,18 @@ def engine_options(database_url: str) -> tuple[object, dict]:
     return url.set(drivername="postgresql+asyncpg", query={}), options
 
 
-def make_session_factory(database_url: str) -> tuple[async_sessionmaker[AsyncSession], object]:
+def make_session_factory(
+    database_url: str, *, tenant_id=None, migration=False
+) -> tuple[async_sessionmaker[AsyncSession], object]:
     url, options = engine_options(database_url)
     engine = create_async_engine(url, **options)
+    if not migration:
+        expected = configured_tenant() if tenant_id is None else tenant_id
+
+        @event.listens_for(engine.sync_engine, "checkout")
+        def verify_binding(driver, _record, _proxy):
+            driver.run_async(lambda raw: check_database(raw, expected))
+
     return async_sessionmaker(engine, expire_on_commit=False, autoflush=False), engine
 
 

@@ -61,20 +61,43 @@ async def adopt_baseline(connection):
     await connection.run_sync(stamp)
 
 
-async def run(action):
+async def guard_tenant(connection, tenant, action, confirmation):
+    marker = await connection.scalar(text("SELECT to_regclass('tenant_binding')"))
+    existing = await connection.scalar(text("SELECT to_regclass('users')"))
+    bound = (
+        await connection.scalar(text("SELECT tenant_id FROM tenant_binding WHERE singleton"))
+        if marker
+        else None
+    )
+    if bound and bound != tenant:
+        raise ValueError("Migration refused: database belongs to another tenant")
+    if action == "bind-tenant" and (not tenant or tenant != confirmation or not existing):
+        raise ValueError("Explicit tenant confirmation on an existing database required")
+    if not bound and tenant and existing and action != "bind-tenant":
+        raise ValueError(
+            "Existing data requires explicit bind-tenant after backup and ownership verification"
+        )
+    return bool(tenant and not bound)
+
+
+async def run(action, confirmation=None):
     from dotenv import load_dotenv
+
+    from app.tenancy import configured_tenant
 
     load_dotenv(ROOT / ".env")
     load_dotenv(ROOT.parent / ".env")
+    tenant = configured_tenant()
     _, engine = make_session_factory(
-        os.getenv("MIGRATION_DATABASE_URL") or os.environ["DATABASE_URL"]
+        os.getenv("MIGRATION_DATABASE_URL") or os.environ["DATABASE_URL"], migration=True
     )
     try:
         async with engine.begin() as connection:
             await connection.execute(text("SELECT pg_advisory_xact_lock(746312900)"))
+            bind = await guard_tenant(connection, tenant, action, confirmation)
             if action == "adopt-prisma":
                 await adopt_baseline(connection)
-            elif action == "upgrade":
+            elif action in ("upgrade", "bind-tenant"):
                 if not await connection.scalar(
                     text("SELECT to_regclass('alembic_version')")
                 ) and await connection.scalar(text("SELECT to_regclass('users')")):
@@ -82,6 +105,11 @@ async def run(action):
                         "Existing unversioned database: verify backup and run adopt-prisma first"
                     )
                 await connection.run_sync(upgrade_connection)
+                if bind:
+                    await connection.execute(
+                        text("INSERT INTO tenant_binding(tenant_id) VALUES (:tenant)"),
+                        {"tenant": tenant},
+                    )
                 actual = await schema_inventory(connection)
                 drift = differences(await reference_inventory(connection, HEAD), actual)
                 if drift:
@@ -101,10 +129,11 @@ async def run(action):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["upgrade", "check", "adopt-prisma"])
+    parser.add_argument("action", choices=["upgrade", "check", "adopt-prisma", "bind-tenant"])
+    parser.add_argument("--confirm-tenant")
     args = parser.parse_args()
     try:
-        asyncio.run(run(args.action))
+        asyncio.run(run(args.action, args.confirm_tenant))
     except Exception as error:
         # Do not print the database URL or SQL parameters.
         print(

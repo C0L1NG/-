@@ -1,4 +1,4 @@
-const { API_BASE_URL } = require("../config");
+const { API_BASE_URL, TENANT_ID } = require("../config");
 let loginFlight = null;
 let epoch = 0;
 let stopped = false;
@@ -17,6 +17,7 @@ function send(path, options = {}) {
       timeout: 15000,
       data: options.data,
       header: {
+        ...(TENANT_ID ? { "X-Folio-Tenant": TENANT_ID } : {}),
         ...(options.otp ? { "X-Admin-OTP": options.otp } : {}),
         Authorization:
           "Bearer " +

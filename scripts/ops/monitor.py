@@ -12,6 +12,7 @@ from recovery import run
 
 QUERY = """
 SELECT json_build_object(
+ 'database_tenant',(SELECT tenant_id FROM tenant_binding WHERE singleton),
  'channel_reviews',(SELECT count(*) FROM checkout_intents WHERE channel_state='REVIEW' OR (channel_state='PENDING' AND next_check<now()-interval '5 minutes')),
  'transfers_stuck',(SELECT count(*) FROM transfer_jobs WHERE state='blocked' OR (state='unknown' AND attempts>=3) OR (state NOT IN ('success','failed') AND next_check<now()-interval '5 minutes')),
  'risk_blocks',(SELECT count(*) FROM operator_audit WHERE created_at>now()-interval '5 minutes' AND code LIKE 'RISK_%'),
@@ -64,7 +65,9 @@ def collect(dc, state):
             QUERY,
             timeout=10,
         )
-        metrics.update(json.loads(result))
+        db = json.loads(result)
+        metrics["tenant_mismatch"] = int(db.pop("database_tenant", None) != state.name)
+        metrics.update(db)
     except Exception:
         metrics["database_probe_failed"] = 1
     try:
@@ -93,6 +96,16 @@ def collect(dc, state):
         metrics[key + "_stale"] = int(
             not path.exists() or not 0 <= time.time() - path.stat().st_mtime <= limit
         )
+        if path.exists():
+            try:
+                evidence = json.loads(path.read_text())
+                if (
+                    evidence.get("tenant") != state.name
+                    or evidence.get("action") != key
+                ):
+                    metrics[key + "_stale"] = 1
+            except (ValueError, OSError, AttributeError):
+                metrics[key + "_stale"] = 1
         metrics[key + "_failed"] = int((state / (key + ".failed")).exists())
     return metrics
 
@@ -144,9 +157,13 @@ def save(path, data):
     os.replace(temp, path)
 
 
-def report(metrics, state, host):
+def active_alerts(metrics):
     limits = {"disk_pct": 85, "memory_pct": 90, "load_pct": 150, "connections_pct": 85}
-    active = sorted(k for k, v in metrics.items() if v >= limits.get(k, 1))
+    return sorted(k for k, v in metrics.items() if v >= limits.get(k, 1))
+
+
+def report(metrics, state, host):
+    active = active_alerts(metrics)
     path = state / "alerts.json"
     previous = (
         json.loads(path.read_text()) if path.exists() else {"active": [], "sent": 0}

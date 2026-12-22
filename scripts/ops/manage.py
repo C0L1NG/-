@@ -20,7 +20,18 @@ def main(action):
         raise ValueError("Explicit project name required")
     state = Path(os.environ["FOLIO_STATE_DIR"]) / host
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if action == "readiness":
+        (state / "readiness").unlink(missing_ok=True)
     dc = ["docker", "compose", "-p", host]
+    services = json.loads(run(*dc, "config", "--format", "json"))["services"]
+    if services["api"]["environment"]["APP_ENV"] != "production":
+        raise ValueError("Operational commands require production settings")
+    check(services, host)
+    if action == "readiness":
+        from launch import gate
+
+        gate(host, dc, services, state)
+        return 0
     if action == "init":
         run(*repo(), "init")
         return 0
@@ -30,12 +41,25 @@ def main(action):
     failed = state / (action + ".failed")
     started = time.monotonic()
     try:
-        services = json.loads(run(*dc, "config", "--format", "json"))["services"]
-        if services["api"]["environment"]["APP_ENV"] != "production":
-            raise ValueError("Use production settings for backup and restore")
-        check(services)
+        marker = run(
+            *dc,
+            "exec",
+            "-T",
+            "database",
+            "psql",
+            "-XAt",
+            "-U",
+            "postgres",
+            "-d",
+            "commission",
+            "-c",
+            "SELECT tenant_id FROM tenant_binding WHERE singleton",
+        )
+        if marker != host:
+            raise ValueError("Wrong tenant database")
         snapshot = {"backup": backup, "restore-check": restore_check}[action](dc, host)
         result = {
+            "tenant": host,
             "snapshot": snapshot,
             "action": action,
             "seconds": round(time.monotonic() - started, 2),
@@ -52,11 +76,16 @@ def main(action):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "action", choices=["init", "backup", "restore-check", "monitor"]
+        "action", choices=["init", "backup", "restore-check", "monitor", "readiness"]
     )
     action = parser.parse_args().action
     try:
         sys.exit(main(action))
     except Exception as exc:
-        print(f"{action} failed: {type(exc).__name__}", file=sys.stderr)
+        reason = (
+            str(exc)
+            if type(exc) is ValueError and re.fullmatch(r"[a-z_]+", str(exc))
+            else type(exc).__name__
+        )
+        print(f"{action} failed: {reason}", file=sys.stderr)
         sys.exit(2)

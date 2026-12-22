@@ -16,6 +16,7 @@ from .models import AuthRateLimit, PaymentInbox
 from .operations import persist_reconciliation, record_worker_health
 from .payments import retry_payment_inbox
 from .reconciliation import reconcile
+from .tenancy import configured_tenant, verify_startup
 from .worker_health import clear_heartbeats, record_heartbeat
 
 logger = logging.getLogger("commission.worker")
@@ -25,6 +26,7 @@ async def run():
     clear_heartbeats()
     load_dotenv()
     factory, engine = make_session_factory(os.environ["DATABASE_URL"])
+    await verify_startup(factory, configured_tenant(), os.getenv("APP_ENV") == "production")
     stopped = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):

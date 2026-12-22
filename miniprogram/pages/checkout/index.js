@@ -1,6 +1,6 @@
 const { localizedPage } = require("../../services/locale");
 const { request } = require("../../services/api");
-const { API_BASE_URL } = require("../../config");
+const { API_BASE_URL, TENANT_ID } = require("../../config");
 
 function guest(action, data) {
   return new Promise((resolve, reject) =>
@@ -9,6 +9,7 @@ function guest(action, data) {
       method: "POST",
       data,
       timeout: 15000,
+      ...(TENANT_ID ? { header: { "X-Folio-Tenant": TENANT_ID } } : {}),
       success: (r) =>
         r.statusCode === 200 ? resolve(r.data) : reject(new Error()),
       fail: reject,

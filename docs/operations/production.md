@@ -1,5 +1,7 @@
 # 生产资金与恢复验收
 
+新版生产环境必须先按[商户隔离与上线验收](tenants.md)准备每个租户。下文以已有单项目 commission 为例，须设置 TENANT_ID=commission 和 API_ORIGIN。多项目时使用独立配置及带租户名的定时器。
+
 适用于 Linux、systemd、Docker Compose v2.24+、Python 3.12 和本项目自带的 PostgreSQL 16。部署前先阅读[迁移与恢复手册](runbook.md)。以下路径按单台宿主机编写。首次切换前登记发布提交、负责人、商户号、可接受的数据丢失时间、恢复时限和回退版本。
 
 ## 1. 发布前检查
@@ -28,6 +30,7 @@ dc() { docker compose -f compose.yaml "${opts[@]}" "$@"; }
 
 ```json
 {
+  "tenant_id": "commission",
   "merchant_id": "<直连商户号>",
   "app_id": "<收款小程序 AppID>",
   "api_v3_key": "<32 字节 API v3 密钥>",

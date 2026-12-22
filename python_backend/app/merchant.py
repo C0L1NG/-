@@ -70,6 +70,15 @@ class Merchant:
         if not wx:
             return None
         config = json.loads(Path(settings.wechat_pay_config_file).read_bytes())
+        if settings.tenant_id and (
+            config.get("tenant_id") != settings.tenant_id
+            or config.get("app_id") != settings.wechat_app_id
+            or (
+                "notify_url" in config
+                and config["notify_url"] != settings.api_origin + "/api/payments/wechat/notify"
+            )
+        ):
+            raise ValueError("Merchant credentials must belong to this tenant and API origin")
         if not any(
             k in config
             for k in ("merchant_private_key_pem", "merchant_serial", "notify_url", "transfer")

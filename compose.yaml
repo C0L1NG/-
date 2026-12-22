@@ -1,5 +1,7 @@
 x-backend-environment: &backend
   DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set the URL-encoded DSN using the database hostname}
+  TENANT_ID: ${TENANT_ID:-}
+  API_ORIGIN: ${API_ORIGIN:-}
   APP_ENV: ${APP_ENV:-development}
   ADMIN_MFA_JSON: ${ADMIN_MFA_JSON:-}
   DUAL_REVIEW: ${DUAL_REVIEW:-false}
@@ -47,6 +49,8 @@ services:
     healthcheck:
       disable: true
     environment:
+      TENANT_ID: ${TENANT_ID:-}
+      APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: ${COMPOSE_MIGRATION_DATABASE_URL:?Set the owner DSN for migrations}
     depends_on:
       database:
@@ -59,6 +63,8 @@ services:
     <<: *runtime
     command: [python, -m, app.worker]
     environment:
+      TENANT_ID: ${TENANT_ID:-}
+      APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set runtime DSN}
       WORKER_HEALTH_DIR: /tmp/commission-health
     healthcheck:
@@ -78,6 +84,7 @@ services:
     environment:
       AGENT_API_BASE_URL: http://api:3000
       ADMIN_API_BASE_URL: http://api:3000
+      TENANT_ID: ${TENANT_ID:-}
       WEB_ORIGIN: ${WEB_ORIGIN:?Set the public browser origin}
       BFF_CONTEXT_SECRET: ${BFF_CONTEXT_SECRET}
     depends_on:

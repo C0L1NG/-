@@ -7,9 +7,9 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/scripts" "$tmp/docs/operations"
 cp compose.yaml compose.wechatpay.yaml .env.example "$tmp/"
 mkdir -p "$tmp/scripts/ops"
-cp scripts/ops/{preflight,manage,monitor,recovery}.py "$tmp/scripts/ops/"
+cp scripts/ops/{preflight,manage,monitor,recovery,fleet,launch}.py "$tmp/scripts/ops/"
 cp -R scripts/ops/systemd "$tmp/scripts/ops/"
-cp docs/operations/commerce.md docs/operations/production.md "$tmp/docs/operations/"
+cp docs/operations/commerce.md docs/operations/tenants.md docs/operations/production.md "$tmp/docs/operations/"
 cp scripts/{publish-images.sh,runtime-grants.sql,start-stack.sh,probe-stack.py} "$tmp/scripts/"
 cp docs/operations/runbook.md "$tmp/docs/operations/"
 cd "$tmp"
@@ -69,6 +69,13 @@ done
   cd bundle
   test -f scripts/ops/systemd/folio-monitor.timer
   test -f scripts/ops/manage.py
+  test -f scripts/ops/launch.py
+  test -f scripts/ops/fleet.py
+  test -f docs/operations/tenants.md
+  for unit in backup monitor restore-check; do
+    test -f "scripts/ops/systemd/folio-$unit@.service"
+    test -f "scripts/ops/systemd/folio-$unit@.timer"
+  done
   test -f compose.wechatpay.yaml
   unset BACKEND_IMAGE WEB_IMAGE
   export POSTGRES_PASSWORD=example BFF_CONTEXT_SECRET=example
@@ -78,6 +85,7 @@ done
   done
   # Exercise the exact release files and real Compose CLI without starting services.
   export PATH="${PATH#*:}" APP_ENV=production WEB_ORIGIN=https://example.invalid
+  export COMPOSE_PROJECT_NAME=folio-pack TENANT_ID=folio-pack API_ORIGIN=https://api.example.invalid AGENT_REFERRAL_BASE_URL=https://example.invalid/register
   export COMPOSE_DATABASE_URL=postgresql://commission_app:temporary_app@database:5432/commission
   export COMPOSE_MIGRATION_DATABASE_URL=postgresql://postgres:temporary_owner@database:5432/commission
   ADMIN_MFA_JSON=$(python3 -c 'import base64,json,secrets,uuid;print(json.dumps({str(uuid.uuid4()):base64.b32encode(secrets.token_bytes(20)).decode() for _ in range(2)}))')

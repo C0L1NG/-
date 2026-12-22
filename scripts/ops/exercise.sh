@@ -14,6 +14,20 @@ python3 scripts/ops/exercise_payments.py
 for action in init backup restore-check; do
   python3 scripts/ops/manage.py "$action"
 done
+# Match deployed image IDs, environment and restore evidence to this project.
+python3 - <<'PYTHON'
+import json,os,sys
+from pathlib import Path
+sys.path.insert(0,"scripts/ops")
+from launch import running,recovery_evidence
+from recovery import run,latest
+tenant=os.environ["COMPOSE_PROJECT_NAME"]
+dc=["docker","compose","-p",tenant]
+services=json.loads(run(*dc,"config","--format","json"))["services"]
+running(dc,services)
+recovery_evidence(tenant,Path(os.environ["FOLIO_STATE_DIR"])/tenant,latest(tenant))
+print("Verified running images and tenant-specific recovery evidence")
+PYTHON
 # Trip the same stale-backup rule that runs on the server, then restore its marker.
 mv "$temp/$1/backup" "$temp/held"
 result=0
