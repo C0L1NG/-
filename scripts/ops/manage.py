@@ -69,21 +69,32 @@ def main(action):
     host = os.environ["COMPOSE_PROJECT_NAME"]
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]+", host):
         raise ValueError("Explicit project name required")
+    dc = ["docker", "compose", "-p", host]
+    from launch import revoke
+
+    if action in ("pause", "readiness"):
+        epoch = revoke(dc, host)
+        if action == "pause":
+            return 0
     state = Path(os.environ["FOLIO_STATE_DIR"]) / host
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     if action == "readiness":
         (state / "readiness").unlink(missing_ok=True)
-    dc = ["docker", "compose", "-p", host]
-    services = json.loads(run(*dc, "config", "--format", "json"))["services"]
-    if services["api"]["environment"]["APP_ENV"] != "production":
-        raise ValueError("Operational commands require production settings")
-    check(services, host)
+    try:
+        services = json.loads(run(*dc, "config", "--format", "json"))["services"]
+        if services["api"]["environment"]["APP_ENV"] != "production":
+            raise ValueError("Operational commands require production settings")
+        check(services, host)
+    except Exception:
+        if action in ("monitor", "backup", "restore-check"):
+            revoke(dc, host)
+        raise
     if action not in ("monitor", "backup", "restore-check"):
         repository_guard(host, state, action)
     if action == "readiness":
         from launch import gate
 
-        gate(host, dc, services, state)
+        gate(host, dc, services, state, epoch)
         return 0
     if action in ("init", "enroll"):
         return 0
@@ -91,31 +102,40 @@ def main(action):
         from launch import gate_sql, running
 
         metrics = collect(dc, state)
+        if metrics.get("database_probe_failed") and not metrics.get("tenant_mismatch"):
+            try:
+                revoke(dc, host)
+            except Exception:
+                metrics["gate_unreachable"] = 1
         if metrics.get("database_probe_failed") or metrics.get("tenant_mismatch"):
             return int(report(metrics, state, host))
         try:
             running(dc, services)
-            if not any(
-                metrics.get(k)
-                for k in (
-                    "tenant_mismatch",
-                    "database_probe_failed",
-                    "open_cases",
-                    "worker_failures",
-                    "api_unhealthy",
-                )
+            from monitor import active_alerts
+
+            if active_alerts(metrics):
+                revoke(dc, host)
+            elif epoch := gate_sql(
+                dc,
+                "SELECT epoch FROM payout_gate WHERE singleton AND revision IS NOT NULL",
             ):
-                gate_sql(
-                    dc,
-                    "UPDATE payout_gate SET heartbeat=now() WHERE revision IS NOT NULL",
-                )
+                if not re.fullmatch("[a-f0-9-]{36}", epoch):
+                    raise ValueError("invalid_boot")
+                repository_guard(host, state, action)
+                if (
+                    gate_sql(
+                        dc,
+                        f"""UPDATE payout_gate SET heartbeat=clock_timestamp()
+                    WHERE epoch='{epoch}' AND revision IS NOT NULL AND heartbeat > clock_timestamp()-interval '5 minutes'
+                    AND (SELECT tenant_id FROM tenant_binding WHERE singleton)='{host}' RETURNING epoch""",
+                    )
+                    != epoch
+                ):
+                    raise ValueError("lease_expired")
         except Exception:
             metrics["runtime_drift"] = 1
             try:
-                gate_sql(
-                    dc,
-                    "UPDATE payout_gate SET heartbeat=NULL,revision=NULL,first_admin=NULL,second_admin=NULL",
-                )
+                revoke(dc, host)
             except Exception:
                 metrics["gate_unreachable"] = 1
         return int(report(metrics, state, host))
@@ -152,6 +172,7 @@ def main(action):
         print(json.dumps(result))
     except Exception:
         failed.touch()
+        revoke(dc, host)
         raise
     return 0
 
@@ -160,7 +181,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "action",
-        choices=["init", "enroll", "backup", "restore-check", "monitor", "readiness"],
+        choices=[
+            "pause",
+            "init",
+            "enroll",
+            "backup",
+            "restore-check",
+            "monitor",
+            "readiness",
+        ],
     )
     action = parser.parse_args().action
     try:

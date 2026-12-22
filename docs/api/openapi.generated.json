@@ -1050,6 +1050,11 @@
             "title": "Day",
             "type": "string"
           },
+          "history": {
+            "default": false,
+            "title": "History",
+            "type": "boolean"
+          },
           "note": {
             "anyOf": [
               {
@@ -2419,6 +2424,17 @@
             "title": "Amount",
             "type": "string"
           },
+          "approvalEpoch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvalepoch"
+          },
           "automatic": {
             "default": false,
             "title": "Automatic",
@@ -2851,6 +2867,18 @@
       },
       "Replacement": {
         "properties": {
+          "epoch": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Epoch"
+          },
           "expectedVersion": {
             "minimum": 0.0,
             "title": "Expectedversion",

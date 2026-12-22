@@ -18,7 +18,7 @@ def digest(raw):
 
 
 async def state(db, lock=""):
-    statement = """SELECT *, coalesce(heartbeat > now()-interval '5 minutes',false) AS fresh
+    statement = """SELECT *, coalesce(first_at > clock_timestamp()-interval '15 minutes' ,false) AS current_pair,coalesce(heartbeat > clock_timestamp()-interval '5 minutes',false) AS fresh
                    FROM payout_gate WHERE singleton"""
     return (await db.execute(text(statement + lock))).mappings().one()
 
@@ -87,6 +87,8 @@ async def control(factory, identity, action, epoch):
         elif action == "approve":
             if epoch != gate.epoch or not gate.fresh or not gate.revision or gate.second_admin:
                 raise APIError(409, "READINESS_REQUIRED")
+            if gate.first_admin and not gate.current_pair:
+                raise APIError(409, "READINESS_REQUIRED")
             if gate.first_admin == identity.user_id:
                 raise APIError(409, "SECOND_REVIEWER_REQUIRED")
             user = await db.get(User, identity.user_id)
@@ -100,7 +102,7 @@ async def control(factory, identity, action, epoch):
                     raise APIError(409, "APPROVAL_INACTIVE")
                 statement = "UPDATE payout_gate SET second_admin=:actor,second_version=:v"
             else:
-                statement = "UPDATE payout_gate SET first_admin=:actor,first_version=:v"
+                statement = "UPDATE payout_gate SET first_at=clock_timestamp(),first_admin=:actor,first_version=:v"
             await db.execute(text(statement), dict(actor=user.id, v=await version(db, user)))
         if action != "status":
             db.add(
@@ -115,7 +117,13 @@ async def control(factory, identity, action, epoch):
         return dict(
             epoch=gate.epoch,
             revision=gate.revision,
-            ready=bool(gate.revision and gate.fresh),
+            snapshot=gate.snapshot,
+            preparedAt=gate.prepared_at,
+            ready=bool(
+                gate.revision
+                and gate.fresh
+                and (not gate.first_admin or gate.second_admin or gate.current_pair)
+            ),
             firstApproved=bool(gate.first_admin),
             enabled=bool(gate.fresh and await operators_valid(db, gate)),
         )

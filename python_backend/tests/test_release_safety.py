@@ -115,6 +115,10 @@ async def test_inactive_approval_requires_fresh_pair(postgres):
     m.call.assert_not_awaited()
     async with postgres() as s:
         assert (await s.get(TransferJob, w.id)).block_reason == "REAPPROVAL_REQUIRED"
+    assert not (await replace_approval(postgres, identity(first), w.id, 1, "first epoch", m))[
+        "completed"
+    ]
+    await gate.reset(postgres, "rotated")
     for who, done in [(first, False), (third, True)]:
         assert (await replace_approval(postgres, identity(who), w.id, 1, "verified unsent", m))[
             "completed"
@@ -184,8 +188,28 @@ async def test_paged_bill_and_independent_review(postgres):
     await read_report(postgres, m, report, 2, identity(first), 100, "claim", "assigned")
     with pytest.raises(APIError):
         await read_report(postgres, m, report, 2, identity(first), 100, "verify", "checked")
+    report = uuid.UUID((await compare(postgres, m, day))["reportId"])
+    with pytest.raises(APIError, match="ALREADY_REVIEWED"):
+        await read_report(postgres, m, report, 2, identity(second), 100, "claim", "duplicate")
     final = await read_report(postgres, m, report, 2, identity(second), 100, "verify", "checked")
     assert final["items"][0]["verify"] == "checked"
+    app = create_app(SETTINGS, session_factory=postgres)
+    app.state.merchant = m
+    async with client(app) as c:
+
+        async def history(page):
+            r = await c.post(
+                "/api/admin/channel-bill",
+                headers=bearer(first, "admin"),
+                json=dict(day=day.isoformat(), page=page, history=True),
+            )
+            assert r.status_code == 200, r.text
+            return r.json()["items"]
+
+        assert {row["reportId"] for row in await history(1)} == {data["reportId"], str(report)}
+        assert await history(2) == []
+        m.wx.merchant_id = "other"
+        assert await history(1) == []
 
 
 async def test_verified_cross_midnight_channel_day(postgres):
@@ -226,3 +250,58 @@ async def test_late_prepay_cannot_reopen_closed_intent(postgres):
     m.call.side_effect = close
     with pytest.raises(APIError, match="ORDER_NOT_PAYABLE"):
         await prepare(postgres, m, order.id, "buyer")
+
+
+async def test_delayed_query_cannot_restore_checkout(postgres):
+    from app.checkout import reconcile_order
+
+    _, _, order = await seed(postgres)
+    m = channel()
+    async with postgres.begin() as s:
+        s.add(CheckoutIntent(order_id=order.id, payer_hash="hash"))
+
+    async def close(*args):
+        async with postgres.begin() as s:
+            await s.execute(update(CheckoutIntent).values(channel_state="CLOSED"))
+        return dict(
+            appid=m.wx.app_id,
+            mchid=m.wx.merchant_id,
+            out_trade_no=order.order_no,
+            trade_state="NOTPAY",
+        )
+
+    m.call.side_effect = close
+    assert await reconcile_order(postgres, m, order.id) == "CLOSED"
+
+
+@pytest.mark.parametrize("state", ["waiting", "unknown"])
+async def test_missing_dispatch_evidence(postgres, state):
+    m = channel()
+    await queued(postgres, m)
+    async with postgres.begin() as s:
+        await s.execute(update(TransferJob).values(state=state))
+    assert any("transfer evidence" in e for e in await reconcile(postgres))
+    await advance_transfer(postgres, m)
+    m.call.assert_not_awaited()
+
+
+async def test_expired_and_revoked_gate_cannot_be_approved(postgres):
+    first, second = await admins(postgres)
+    async with postgres.begin() as db:
+        epoch = await db.scalar(
+            text(
+                "UPDATE payout_gate SET revision='rev',heartbeat=now(),snapshot='backup' RETURNING epoch"
+            )
+        )
+    await gate.control(postgres, identity(first), "approve", epoch)
+    async with postgres.begin() as db:
+        await db.execute(text("UPDATE payout_gate SET first_at=now()-interval '16 minutes'"))
+    with pytest.raises(APIError, match="READINESS_REQUIRED"):
+        await gate.control(postgres, identity(second), "approve", epoch)
+    await gate.control(postgres, identity(second), "pause", epoch)
+    async with postgres.begin() as db:
+        await db.execute(
+            text("UPDATE payout_gate SET revision='rev',heartbeat=now(),snapshot='backup'")
+        )
+    with pytest.raises(APIError, match="READINESS_REQUIRED"):
+        await gate.control(postgres, identity(first), "approve", epoch)

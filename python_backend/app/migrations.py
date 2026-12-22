@@ -7,7 +7,7 @@ from alembic import command
 from alembic.config import Config
 
 BASELINE = "20261029_baseline"
-HEAD = "20261224_guard"
+HEAD = "20261225_phase5"
 
 
 def configuration():

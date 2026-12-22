@@ -734,6 +734,30 @@ async def run(browser_name, output):
                 results["visible_second_level_wallet_and_focus_on_both_viewports"] = True
 
                 await page.goto(base + "/admin/pc/?view=treasury&fundsTab=withdraw")
+                delayed = asyncio.Event()
+                calls = []
+
+                async def dispatch_route(route):
+                    calls.append(route.request.post_data_json["action"])
+                    old = len(calls) == 1
+                    if old:
+                        await delayed.wait()
+                    await route.fulfill(
+                        json=dict(epoch="old" if old else "new", ready=old, enabled=old)
+                    )
+
+                await page.route("**/api/admin/dispatch", dispatch_route)
+                await page.get_by_role("button", name="查看出款状态").click()
+                await expect(page.get_by_role("button", name="查看出款状态")).to_be_disabled()
+                page.once("dialog", lambda dialog: dialog.accept())
+                await page.get_by_role("button", name="紧急停付").click()
+                await expect(page.get_by_text("已暂停", exact=False).first).to_be_visible()
+                delayed.set()
+                await page.wait_for_load_state("networkidle")
+                assert calls == ["status", "pause", "status"], calls
+                await expect(page.get_by_text("已放行", exact=False)).to_have_count(0)
+                await page.unroute("**/api/admin/dispatch", dispatch_route)
+                results["pause_supersedes_slow_dispatch_status"] = True
                 amount = page.get_by_label("提现金额", exact=True)
                 await amount.fill("12.30")
                 await page.evaluate("""() => {

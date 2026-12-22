@@ -72,12 +72,14 @@ async def advance_transfer(factory, merchant):
         dest = await db.get(PayoutAccount, item.account_id, with_for_update={"read": True})
         if item.status != "processing" or item.account_scope != "agent":
             raise APIError(409, "TRANSFER_STATE_CHANGED")
+        from .domains.transfer.evidence import conflict
+
+        if await conflict(db, item.id):
+            job.block_reason = "EVIDENCE_CONFLICT"
+            return True
         dispatch = job.state in ("queued", "blocked")
         if dispatch:
             job.state = "blocked"
-            if job.attempts or job.bill_no or job.package:
-                job.block_reason = "EVIDENCE_CONFLICT"
-                return True
             if job.block_reason == "REAPPROVAL_REQUIRED":
                 return True
             original = await db.get(PayoutReview, item.id)
@@ -192,7 +194,12 @@ async def advance_transfer(factory, merchant):
             current.bill_no = bill
             current.state = "waiting" if state == "WAIT_USER_CONFIRM" else "unknown"
             if state == "WAIT_USER_CONFIRM":
-                current.package = data.get("package_info") or current.package
+                package = data.get("package_info") or current.package
+                if isinstance(package, str) and package.strip():
+                    current.package = package
+                else:
+                    current.state = "unknown"
+                    current.package = None
             else:
                 current.package = None
             if dispatch:

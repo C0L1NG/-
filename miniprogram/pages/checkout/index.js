@@ -1,11 +1,5 @@
-const matchesTenant = (headers = {}) =>
-  !TENANT_ID ||
-  Object.entries(headers)
-    .filter(([name]) => name.toLowerCase() === "x-folio-tenant")
-    .map(([, value]) => value)
-    .join(",") === TENANT_ID;
 const { localizedPage } = require("../../services/locale");
-const { request } = require("../../services/api");
+const { request, matchesTenant } = require("../../services/api");
 const { API_BASE_URL, TENANT_ID } = require("../../config");
 
 function guest(action, data) {
@@ -84,7 +78,7 @@ localizedPage(
     },
     async pay() {
       if (this.data.busy || this.data.order?.status !== "pending") return;
-      this.setData({ busy: true, error: "" });
+      this.setData({ busy: true, error: "", order: null });
       try {
         const { code } = await new Promise((resolve, reject) =>
           wx.login({ success: resolve, fail: reject }),
@@ -94,8 +88,7 @@ localizedPage(
           wx.requestPayment({ ...params, success: resolve, fail: reject }),
         );
       } catch {
-        this.setData({ error: "支付未确认，请刷新或联系商家。", busy: false });
-        return;
+        // Even a cancelled cashier can race a payment notification.
       }
       this.setData({ busy: false });
       await this.refresh();

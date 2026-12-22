@@ -368,6 +368,8 @@ async def payout_details(
             )
     review = await session.get(PayoutReview, item.id)
     protected = request.app.state.settings.protected
+    from ..domains.transfer.gate import state
+
     job = await session.get(TransferJob, item.id)
     permitted = admin != item.user_id and (not review or review.reviewer_id != admin)
     can_record = not job and consistent and item.status == "processing" and item.claimed_by == admin
@@ -406,6 +408,7 @@ async def payout_details(
                     )
                 ),
                 "transferState": job.state if job else None,
+                "approvalEpoch": str((await state(session)).epoch) if job else None,
                 "transferBlock": job.block_reason if job else None,
                 "canRecordOutcome": can_record,
                 "canReject": can_reject,

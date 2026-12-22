@@ -7,6 +7,7 @@ import {
 
 import { WithdrawalQueue } from "./withdrawal-queue";
 import { ChannelEvidenceForm } from "./channel-evidence-form";
+import { DispatchControl } from "./dispatch-control";
 import { useWorkspaceLanguage } from "@/lib/workspace-language";
 import { useEffect, useState, useRef } from "react";
 import { AgentApiError, apiPost, payoutBlockMessages } from "@/lib/api";
@@ -350,7 +351,12 @@ export function AdminTreasury({
         {t("操作留痕 · 渠道付款需核对真实流水后确认")}
       </p>
       <SystemHealthPanel demo={demo} refreshKey={refreshKey} />
-      {!demo && <CommerceChecks />}
+      {!demo && (
+        <>
+          <DispatchControl />
+          <CommerceChecks />
+        </>
+      )}
       <div className="my-5 flex flex-wrap gap-3">
         {(
           [
@@ -621,7 +627,11 @@ export function AdminTreasury({
                     try {
                       const result = await apiPost<{ completed: boolean }>(
                         `/api/admin/withdrawals/${selected.id}/reapprove`,
-                        { expectedVersion: details.version, reason },
+                        {
+                          expectedVersion: details.version,
+                          reason,
+                          epoch: details.approvalEpoch,
+                        },
                       );
                       window.alert(
                         result.completed
@@ -847,13 +857,6 @@ type AuditRow = {
   target: string | null;
   createdAt: string;
 };
-type DispatchStatus = {
-  epoch: string;
-  ready: boolean;
-  enabled: boolean;
-  firstApproved: boolean;
-  revision: string | null;
-};
 type Statement = {
   page: number;
   reportId: string;
@@ -924,33 +927,26 @@ function CommerceChecks() {
       setBusy(false);
     }
   }
-  const [gate, setGate] = useState<DispatchStatus>();
-  async function dispatch(action: string) {
-    if (
-      action !== "status" &&
-      !window.confirm(
-        action === "pause"
-          ? en
-            ? "Pause new transfers and invalidate readiness?"
-            : "暂停新转账并撤销当前验收？"
-          : en
-            ? "Authorize real transfers for this release?"
-            : "确认授权此版本的真实自动出款？",
-      )
-    )
-      return;
+  const [history, setHistory] = useState<{
+    page: number;
+    more: boolean;
+    items: { reportId: string; createdAt: string; differenceCount: number }[];
+  }>();
+  async function reports(page: number) {
     setBusy(true);
     setError(false);
     try {
-      setGate(
-        await apiPost<DispatchStatus>("/api/admin/dispatch", {
-          action,
-          epoch: gate?.epoch,
-        }),
-      );
+      const data = await apiPost<{
+        more: boolean;
+        items: {
+          reportId: string;
+          createdAt: string;
+          differenceCount: number;
+        }[];
+      }>("/api/admin/channel-bill", { day, history: true, page });
+      setHistory({ ...data, page });
     } catch {
       setError(true);
-      setGate(undefined);
     } finally {
       setBusy(false);
     }
@@ -960,6 +956,7 @@ function CommerceChecks() {
     index?: number,
     stage?: string,
     resume = false,
+    reportId?: string,
   ) {
     const note = stage
       ? window.prompt(en ? "Review evidence" : "请输入处理依据")
@@ -981,7 +978,7 @@ function CommerceChecks() {
                 stage,
                 note,
               }
-            : { day, resume },
+            : { day, resume, reportId },
         ),
       );
     } catch {
@@ -999,51 +996,7 @@ function CommerceChecks() {
           ? "Operator activity and WeChat reconciliation"
           : "操作审计与微信对账"}
       </summary>
-      <div className="flex flex-wrap gap-2">
-        <button
-          className={button}
-          disabled={busy}
-          onClick={() => dispatch("status")}
-        >
-          {en ? "Check dispatch" : "查看出款状态"}
-        </button>
-        <button
-          className={button}
-          disabled={busy}
-          onClick={() => dispatch("pause")}
-        >
-          {en ? "Pause transfers" : "紧急停付"}
-        </button>
-        {gate && (
-          <span>
-            {gate.revision?.slice(0, 8)} ·{" "}
-            {gate.enabled
-              ? en
-                ? "Enabled"
-                : "已放行"
-              : gate.ready
-                ? gate.firstApproved
-                  ? en
-                    ? "Awaiting second approval"
-                    : "待复核"
-                  : en
-                    ? "Awaiting approval"
-                    : "待初审"
-                : en
-                  ? "Paused"
-                  : "已暂停"}
-          </span>
-        )}
-        {gate?.ready && !gate.enabled && (
-          <button
-            className={button}
-            disabled={busy}
-            onClick={() => dispatch("approve")}
-          >
-            {en ? "Approve dispatch" : "审批放行"}
-          </button>
-        )}
-      </div>
+
       <div className="flex flex-wrap gap-2">
         <button
           className={button}
@@ -1104,6 +1057,7 @@ function CommerceChecks() {
             disabled={busy}
             onChange={(e) => {
               setDay(e.target.value);
+              setHistory(undefined);
               setBill(undefined);
             }}
           />
@@ -1115,6 +1069,51 @@ function CommerceChecks() {
         >
           {en ? "Open last report" : "打开最近报告"}
         </button>
+        <button
+          className={button}
+          disabled={busy || !day}
+          onClick={() => reports(1)}
+        >
+          {en ? "Report history" : "历史报告"}
+        </button>
+        {history && (
+          <div className="w-full space-y-2">
+            {!history.items.length && (en ? "No reports" : "暂无报告")}
+            {history.items.map((r) => (
+              <button
+                key={r.reportId}
+                className={button}
+                disabled={busy}
+                onClick={() =>
+                  compare(undefined, undefined, undefined, false, r.reportId)
+                }
+              >
+                {new Date(r.createdAt).toLocaleString(en ? "en" : "zh")} ·{" "}
+                {r.reportId.slice(0, 8)} · {en ? "Differences" : "差异"}{" "}
+                {r.differenceCount}
+              </button>
+            ))}
+            {history.page > 1 && (
+              <button
+                className={button}
+                disabled={busy}
+                onClick={() => reports(history.page - 1)}
+              >
+                {en ? "Previous" : "上一页"}
+              </button>
+            )}
+            {history.more && (
+              <button
+                className={button}
+                disabled={busy}
+                onClick={() => reports(history.page + 1)}
+              >
+                {en ? "Next" : "下一页"}
+              </button>
+            )}
+          </div>
+        )}
+
         <button
           className={button}
           disabled={busy || !day}

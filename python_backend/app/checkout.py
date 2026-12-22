@@ -133,11 +133,14 @@ async def prepare(factory, merchant, order_id, openid):
 
 
 async def reconcile_order(factory, merchant, order_id):
-    async with factory() as db:
+    async with factory.begin() as db:
         order = await db.get(Order, order_id)
         if not order:
             raise APIError(404, "ORDER_NOT_FOUND")
-        intent = await db.get(CheckoutIntent, order_id)
+        intent = await db.get(CheckoutIntent, order_id, with_for_update=True)
+        if intent:
+            intent.query_version += 1
+            version = intent.query_version
     wx = merchant.wx
     try:
         number = identifier(order.order_no)
@@ -187,6 +190,19 @@ async def reconcile_order(factory, merchant, order_id):
     if intent:
         async with factory.begin() as db:
             row = await db.get(CheckoutIntent, order_id, with_for_update=True)
+            if row.channel_state == "REFUND" or (
+                state not in ("SUCCESS", "REFUND")
+                and (
+                    (
+                        row.query_version != version
+                        and state not in ("CLOSED", "REVOKED", "PAYERROR")
+                    )
+                    or row.channel_state in ("CLOSED", "REVOKED", "PAYERROR", "SUCCESS")
+                )
+            ):
+                if row.query_version != version and row.channel_state in ("PENDING", "NOTPAY"):
+                    return "REVIEW"
+                return row.channel_state
             row.channel_state = state
             if state == "SUCCESS":
                 row.next_check = datetime.now(timezone.utc) + timedelta(days=1)
@@ -213,12 +229,20 @@ async def check_due_order(factory, merchant):
             seconds=60 if now - intent.created_at < timedelta(minutes=20) else 86400
         )
         order_id = intent.order_id
+        expected = intent.query_version + 1
     try:
         await reconcile_order(factory, merchant, order_id)
     except Exception:
         async with factory.begin() as db:
             row = await db.get(CheckoutIntent, order_id, with_for_update=True)
-            row.channel_state = "REVIEW"
+            if row.query_version == expected and row.channel_state not in (
+                "SUCCESS",
+                "REFUND",
+                "CLOSED",
+                "REVOKED",
+                "PAYERROR",
+            ):
+                row.channel_state = "REVIEW"
         raise
     return True
 

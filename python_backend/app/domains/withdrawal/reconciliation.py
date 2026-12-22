@@ -97,8 +97,10 @@ async def _check_withdrawal_states(session):
     )
     from sqlalchemy import text
 
+    from ..transfer.evidence import CONFLICT
+
     bad = await session.scalars(
-        text("""
+        text(f"""
     WITH last AS (SELECT DISTINCT ON(withdrawal_id) * FROM payout_instructions ORDER BY withdrawal_id,version DESC)
     SELECT w.id FROM withdrawals w LEFT JOIN last i ON i.withdrawal_id=w.id
     LEFT JOIN transfer_jobs j ON j.withdrawal_id=w.id
@@ -106,7 +108,7 @@ async def _check_withdrawal_states(session):
     WHERE (i.merchant IS NULL) <> (j.withdrawal_id IS NULL)
     OR (i.withdrawal_id IS NOT NULL AND (r.withdrawal_id IS NULL OR i.amount<>w.amount OR i.account_id<>w.account_id
     OR i.reviewer=i.claimant OR i.reviewer IS NULL OR (i.version=1 AND (r.version<>0 OR r.reviewer_id<>i.reviewer))))
-    OR (j.withdrawal_id IS NOT NULL AND (i.claimant IS DISTINCT FROM w.claimed_by OR i.merchant<>j.merchant OR i.app_id<>j.app_id
+    OR (j.withdrawal_id IS NOT NULL AND ({CONFLICT} OR i.claimant IS DISTINCT FROM w.claimed_by OR i.merchant<>j.merchant OR i.app_id<>j.app_id
     OR w.version<>i.version+CASE WHEN j.state IN ('success','failed') THEN 1 ELSE 0 END
     OR CASE WHEN j.state='success' THEN w.status<>'paid' OR j.bill_no IS NULL OR j.bill_no IS DISTINCT FROM w.payout_reference
     WHEN j.state='failed' THEN w.status<>'rejected' OR j.bill_no IS NULL OR j.bill_no IS DISTINCT FROM w.failure_reference

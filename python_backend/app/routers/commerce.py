@@ -74,7 +74,32 @@ async def status(body: Grant, request: Request, db=Depends(get_session)):
     status = order.payment_status.value
     if order.payment_status == PaymentStatus.PENDING:
         intent = await db.get(CheckoutIntent, order.id)
-        if order.refund_pending or not payable(intent):
+        if (
+            intent
+            and not order.refund_pending
+            and intent.channel_state in ("PENDING", "NOTPAY", "USERPAYING", "REVIEW")
+        ):
+            oid = order.id
+            await db.rollback()
+            try:
+                result = await reconcile_order(
+                    request.app.state.session_factory, merchant(request), oid
+                )
+                if result == "REVIEW":
+                    status = "verifying"
+            except (APIError, httpx.HTTPError):
+                status = "verifying"
+            order = await db.get(Order, oid, populate_existing=True)
+            intent = await db.get(CheckoutIntent, oid, populate_existing=True)
+            if order.payment_status != PaymentStatus.PENDING:
+                status = order.payment_status.value
+            elif (
+                not intent
+                or (not intent.prepay_id and intent.channel_state == "NOTPAY")
+                or intent.channel_state not in ("NOTPAY", "CLOSED", "REVOKED", "PAYERROR")
+            ):
+                status = "verifying"
+        if status == "pending" and (order.refund_pending or not payable(intent)):
             status = "failed"
     return {
         "orderNo": order.order_no,
@@ -180,6 +205,7 @@ async def audit(
 class BillBody(BaseModel):
     day: date
     reportId: uuid.UUID | None = None
+    history: bool = False
     resume: bool = False
     page: int = Field(1, ge=1, le=100000)
     position: int | None = None
@@ -195,6 +221,29 @@ async def channel_bill(
     channel=Depends(merchant),
 ):
     try:
+        if body.stage and (body.history or body.resume or not body.reportId):
+            raise APIError(400, "REPORT_ID_REQUIRED")
+        if body.history:
+            async with request.app.state.session_factory() as db:
+                reports = (
+                    await db.execute(
+                        text("""SELECT id,created_at,jsonb_array_length(differences) AS n FROM bill_reports
+                  WHERE day=:day AND merchant=:m AND app_id=:a ORDER BY created_at DESC,id DESC LIMIT 21 OFFSET :skip"""),
+                        dict(
+                            day=body.day,
+                            m=channel.wx.merchant_id,
+                            a=channel.wx.app_id,
+                            skip=(body.page - 1) * 20,
+                        ),
+                    )
+                ).all()
+                return dict(
+                    items=[
+                        dict(reportId=r.id, createdAt=r.created_at, differenceCount=r.n)
+                        for r in reports[:20]
+                    ],
+                    more=len(reports) > 20,
+                )
         if body.resume:
             async with request.app.state.session_factory() as db:
                 body.reportId = await db.scalar(
@@ -239,6 +288,7 @@ async def dispatch(body: DispatchCommand, request: Request, admin=Depends(curren
 
 
 class Replacement(Approval):
+    epoch: uuid.UUID | None = None
     reason: str = Field(min_length=5, max_length=240, pattern=r"\S")
 
 
@@ -250,6 +300,8 @@ async def reapprove(
     admin=Depends(current_admin_identity),
     channel=Depends(merchant),
 ):
+    if request.app.state.settings.production and not body.epoch:
+        raise APIError(409, "READINESS_REQUIRED")
     return await replace_approval(
         request.app.state.session_factory,
         admin,
@@ -257,4 +309,5 @@ async def reapprove(
         body.expectedVersion,
         body.reason,
         channel,
+        body.epoch if request.app.state.settings.production else None,
     )

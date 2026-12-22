@@ -146,6 +146,10 @@ async def review_withdrawal(
                     or item.claimed_by != admin_id
                 ):
                     raise APIError(409, "TRANSFER_STATE_CHANGED")
+                from .domains.transfer.evidence import conflict
+
+                if await conflict(session, item.id):
+                    raise APIError(409, "TRANSFER_STATE_CHANGED")
                 bill = reference or failure_reference
                 if job.bill_no and job.bill_no != bill:
                     raise APIError(409, "TRANSFER_BILL_MISMATCH")

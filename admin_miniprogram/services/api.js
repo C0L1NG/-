@@ -1,9 +1,12 @@
-const matchesTenant = (headers = {}) =>
-  !TENANT_ID ||
-  Object.entries(headers)
-    .filter(([name]) => name.toLowerCase() === "x-folio-tenant")
-    .map(([, value]) => value)
-    .join(",") === TENANT_ID;
+// Standalone WeChat packages must use the same response policy.
+function matchesTenant(headers) {
+  if (!TENANT_ID) return true;
+  if (!headers || typeof headers !== "object") return false;
+  const keys = Object.keys(headers).filter(
+    (name) => name.toLowerCase() === "x-folio-tenant",
+  );
+  return keys.length === 1 && headers[keys[0]] === TENANT_ID;
+}
 const { API_BASE_URL, TENANT_ID } = require("../config");
 let loginFlight = null;
 let epoch = 0;

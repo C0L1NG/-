@@ -11,6 +11,41 @@ import recovery
 
 
 class OperationsTest(unittest.TestCase):
+    def test_readiness_revokes_before_config(self):
+        import manage
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(os.environ, COMPOSE_PROJECT_NAME="tenant", FOLIO_STATE_DIR=tmp),
+            patch("launch.gate_sql", return_value="a" * 36) as sql,
+            patch("manage.run", side_effect=ValueError("config")),
+        ):
+            with self.assertRaisesRegex(ValueError, "config"):
+                manage.main("readiness")
+            self.assertIn("epoch=gen_random_uuid()", sql.call_args.args[1])
+            self.assertIn("tenant_binding", sql.call_args.args[1])
+            self.assertEqual(manage.main("pause"), 0)
+            self.assertEqual(sql.call_count, 2)
+
+    def test_failed_backup_revokes(self):
+        import manage
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(os.environ, COMPOSE_PROJECT_NAME="tenant", FOLIO_STATE_DIR=tmp),
+            patch("launch.revoke") as revoke,
+            patch("launch.running"),
+            patch("manage.report", return_value=True),
+            patch("manage.collect", return_value={"backup_failed": 1}),
+            patch("manage.check"),
+            patch(
+                "manage.run",
+                return_value='{"services":{"api":{"environment":{"APP_ENV":"production"}}}}',
+            ),
+        ):
+            self.assertEqual(manage.main("monitor"), 1)
+            revoke.assert_called_once()
+
     def test_monitor_redelivery_dedupe_and_recovery(self):
         with (
             tempfile.TemporaryDirectory() as tmp,

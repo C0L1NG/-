@@ -415,6 +415,7 @@ test("guest checkout does not register an agent or claim a client-side payment",
         if (name.endsWith("/config"))
           return { API_BASE_URL: "https://example.invalid" };
         return {
+          matchesTenant: () => true,
           request() {
             assert.fail("no agent authorization");
           },
@@ -429,16 +430,17 @@ test("guest checkout does not register an agent or claim a client-side payment",
           success({
             statusCode: 200,
             data: url.endsWith("status")
-              ? { status: "pending" }
+              ? { status: payments === 2 ? "verifying" : "pending" }
               : { package: "prepay_id=test" },
           });
         },
         login({ success }) {
           success({ code: "one-time-grant" });
         },
-        requestPayment({ success }) {
+        requestPayment({ success, fail }) {
           payments++;
-          success();
+          if (payments === 2) fail();
+          else success();
         },
       },
     },
@@ -450,5 +452,9 @@ test("guest checkout does not register an agent or claim a client-side payment",
   assert.equal(payments, 1);
   assert.deepEqual(paths, ["status", "prepay", "status"]);
   assert.equal(page.data.order.status, "pending");
+  await page.pay();
+  await page.pay();
+  assert.equal(page.data.order.status, "verifying");
+  assert.equal(payments, 2);
   assert.ok(!page.onShareAppMessage().path.includes("signed-checkout"));
 });

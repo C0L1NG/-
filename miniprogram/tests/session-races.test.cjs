@@ -262,3 +262,30 @@ test("admin: concurrent expired writes never renew or replay without MFA", async
   assert.equal(pending.length, 0);
   assert.equal(launches.length, 1);
 });
+
+test("both independent packages enforce identical tenant response rules", () => {
+  const sources = ["admin_miniprogram", "miniprogram"].map(
+    (dir) =>
+      fs
+        .readFileSync(
+          path.resolve(__dirname, "../../", dir, "services/api.js"),
+          "utf8",
+        )
+        .split("const { API_BASE_URL")[0],
+  );
+  assert.equal(sources[0], sources[1]);
+  for (const role of ["admin", "agent"]) {
+    const { api } = client(role, "alpha");
+    if (role === "agent") {
+      assert.equal(api.matchesTenant({ "X-Folio-Tenant": "alpha" }), true);
+      assert.equal(api.matchesTenant(null), false);
+      assert.equal(
+        api.matchesTenant({
+          "x-folio-tenant": "alpha",
+          "X-Folio-Tenant": "alpha",
+        }),
+        false,
+      );
+    }
+  }
+});

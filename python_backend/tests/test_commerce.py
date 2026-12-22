@@ -124,6 +124,13 @@ async def test_checkout_bound_customer_and_verified_recovery(postgres):
             assert r.json() == {"package": "prepay_id=wx-test"}, r.text
         assert merchant.call.await_count == 1
         assert merchant.call.await_args.args[1]["amount"]["total"] == 25000
+        for trade, expected in [("USERPAYING", "verifying"), ("NOTPAY", "pending")]:
+            merchant.call.return_value = dict(
+                appid="wx123", mchid="999", out_trade_no=o.order_no, trade_state=trade
+            )
+            assert (await c.post(path + "status", json={"ticket": ticket})).json()[
+                "status"
+            ] == expected
         app.state.wechat = SimpleNamespace(
             code2session=AsyncMock(return_value=SimpleNamespace(open_id="other"))
         )

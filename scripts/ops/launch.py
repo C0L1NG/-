@@ -130,16 +130,23 @@ def recovery_evidence(tenant, state, snapshot):
             raise ValueError("latest_backup_requires_restore_check")
 
 
-def gate(tenant, dc, services, state):
-    root = Path(os.environ["FOLIO_TENANT_ROOT"])
-    if gate_sql(dc, "SELECT tenant_id FROM tenant_binding WHERE singleton") != tenant:
-        raise ValueError("foreign_database")
+def revoke(dc, tenant):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]+", tenant):
+        raise ValueError("invalid_tenant")
     epoch = gate_sql(
         dc,
-        "UPDATE payout_gate SET revision=NULL,heartbeat=NULL,first_admin=NULL,second_admin=NULL RETURNING epoch",
+        f"""UPDATE payout_gate SET epoch=gen_random_uuid(),revision=NULL,
+        snapshot=NULL,prepared_at=NULL,heartbeat=NULL,first_admin=NULL,second_admin=NULL,
+        first_version=NULL,second_version=NULL
+        WHERE (SELECT tenant_id FROM tenant_binding WHERE singleton)='{tenant}' RETURNING epoch""",
     )
     if not re.fullmatch("[a-f0-9-]{36}", epoch):
-        raise ValueError("invalid_boot")
+        raise ValueError("foreign_database")
+    return epoch
+
+
+def gate(tenant, dc, services, state, epoch):
+    root = Path(os.environ["FOLIO_TENANT_ROOT"])
     check_images(services, Path("release-images.env"))
     revision = Path("REVISION").read_text().strip()
     if not re.fullmatch("[a-f0-9]{40}", revision):

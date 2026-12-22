@@ -1,6 +1,7 @@
 """Read-only direct merchant statement comparison. Never post funds from a daily file."""
 
 import csv
+import hashlib
 import io
 import json
 import uuid
@@ -86,7 +87,24 @@ async def compare(factory, merchant, day):
             reason = "TIME_DIFFERENCE"
         else:
             continue
-        differences.append(dict(orderNo=k[1], refund=k[0], reason=reason))
+        key = json.dumps(
+            [
+                merchant.wx.merchant_id,
+                merchant.wx.app_id,
+                day.isoformat(),
+                k,
+                reason,
+                [format(x[0], ".2f") if x else None for x in (remote.get(k), local.get(k))],
+            ]
+        )
+        differences.append(
+            dict(
+                orderNo=k[1],
+                refund=k[0],
+                reason=reason,
+                caseId=hashlib.sha256(key.encode()).hexdigest(),
+            )
+        )
     report = uuid.uuid4()
     async with factory.begin() as db:
         await db.execute(
@@ -134,30 +152,33 @@ async def read_report(
                 or not note.strip()
             ):
                 raise APIError(400, "INVALID_BILL_REVIEW")
+            case = row.differences[position].get("caseId")
             if stage == "verify":
                 prior = await db.scalar(
                     text(
-                        "SELECT actor FROM bill_reviews WHERE report=:id AND position=:n AND stage='claim'"
+                        "SELECT actor FROM bill_reviews WHERE ((report=:id AND position=:n) OR case_id=:case) AND stage='claim'"
                     ),
-                    dict(id=report, n=position),
+                    dict(id=report, n=position, case=case),
                 )
                 if not prior or prior == identity.user_id:
                     raise APIError(409, "SECOND_REVIEWER_REQUIRED")
             saved = await db.scalar(
-                text("""INSERT INTO bill_reviews(report,position,stage,actor,note)
-                VALUES(:id,:n,:s,:u,:note) ON CONFLICT DO NOTHING RETURNING actor"""),
-                dict(id=report, n=position, s=stage, u=identity.user_id, note=note),
+                text("""INSERT INTO bill_reviews(report,position,stage,actor,note,case_id)
+                VALUES(:id,:n,:s,:u,:note,:case) ON CONFLICT DO NOTHING RETURNING actor"""),
+                dict(id=report, n=position, case=case, s=stage, u=identity.user_id, note=note),
             )
             if not saved:
                 raise APIError(409, "ALREADY_REVIEWED")
         items = row.differences[start : start + 100]
         reviews = await db.execute(
-            text("""SELECT position,stage,note FROM bill_reviews
-             WHERE report=:id AND position>=:start AND position<:end"""),
-            dict(id=report, start=start, end=start + 100),
+            text("""SELECT position,stage,note,case_id FROM bill_reviews
+             WHERE (report=:id AND position>=:start AND position<:end) OR case_id=ANY(CAST(:ids AS text[]))"""),
+            dict(id=report, start=start, end=start + 100, ids=[i.get("caseId") for i in items]),
         )
-        for index, key, value in reviews:
-            items[index - start][key] = value
+        by_id = {i.get("caseId"): i for i in items}
+        for index, key, value, case in reviews:
+            item = by_id[case] if case else items[index - start]
+            item[key] = value
         return dict(
             reportId=str(report),
             page=page,

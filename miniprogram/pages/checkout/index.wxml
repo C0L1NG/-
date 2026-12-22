@@ -7,7 +7,7 @@
     <block wx:if="{{order}}">
       <view class="muted">{{copy['订单号']}} · {{order.orderNo}}</view>
       <view class="title spaced">¥{{order.amount}}</view>
-      <view class="strong">{{order.status === 'pending' ? copy['待支付'] : order.status === 'paid' ? copy['已支付'] : order.status === 'refunded' ? copy['已退款'] : copy['订单已失效或暂不可用']}}</view>
+      <view class="strong">{{order.status === 'pending' ? copy['待支付'] : order.status === 'paid' ? copy['已支付'] : order.status === 'verifying' ? copy['支付结果以平台确认为准，请勿重复付款。'] : order.status === 'refunded' ? copy['已退款'] : copy['订单已失效或暂不可用']}}</view>
       <button wx:if="{{order.status === 'pending'}}" class="button spaced" bindtap="pay" disabled="{{busy}}">{{copy['微信支付']}}</button>
     </block>
     <button class="secondary spaced" bindtap="refresh" disabled="{{busy}}">{{copy['刷新支付状态']}}</button>
